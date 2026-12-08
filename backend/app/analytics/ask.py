@@ -121,6 +121,33 @@ def _date_in(text: str) -> dt.date | None:
     return dt.date(2026, 10, int(m.group(1))) if m else None
 
 
+_MON = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
+
+
+def _range_in(text: str) -> tuple[dt.date, dt.date] | None:
+    """'from 1 to 7 Oct', '1-7 Oct', 'between 1 and 7 October', '1 Oct to 7 Oct' → (1 Oct, 7 Oct)."""
+    m = (re.search(r"\b(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:-|–|to|till|until|and)\s*(\d{1,2})\s*(?:st|nd|rd|th)?\s*(oct|october)\b", text, re.I)
+         or re.search(r"\b(\d{1,2})\s*(?:oct|october)\s*(?:-|–|to|till|until|and)\s*(\d{1,2})\s*(oct|october)\b", text, re.I))
+    if not m:
+        return None
+    a, b = sorted((int(m.group(1)), int(m.group(2))))
+    return dt.date(2026, 10, max(1, a)), dt.date(2026, 10, min(31, b))
+
+
+def _month_in(text: str) -> tuple[dt.date, dt.date | None] | None:
+    """'in November' → (1 Nov, 30 Nov); 'since July' → (1 Jul, None). Breakdown log runs Jul–Dec 2026."""
+    m = re.search(r"\b(since|from|after)?\s*(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+                  r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b(?!\s*\d)", text, re.I)
+    if not m or re.search(r"\b\d{1,2}\s*(?:st|nd|rd|th)?\s*" + re.escape(m.group(2)), text, re.I):
+        return None
+    mo = _MON[m.group(2)[:3].lower()]
+    start = dt.date(2026, mo, 1)
+    if m.group(1):
+        return start, None
+    end = (dt.date(2026 + (mo == 12), mo % 12 + 1, 1) - dt.timedelta(days=1))
+    return start, end
+
+
 def _shift_in(text: str) -> str | None:
     m = re.search(r"\b(s[123]|shift\s*[123])\b", text, re.I)
     return ("S" + re.sub(r"\D", "", m.group(1))) if m else None
@@ -141,14 +168,18 @@ def _intent(q: str) -> str:
         return "capacity"
     if re.search(r"tool life|regrind|punch risk|break risk|risk", l_) or (re.search(r"punch|tool", l_) and not re.search(r"lose|lost|loss|minutes|shift", l_)):
         return "tools"
+    if re.search(r"supplier|lead ?times?|from (germany|india|japan|china|korea|austria|sweden|italy)|which country|origin", l_):
+        return "inventory"
     if (re.search(r"stock|inventory|order[- ]by|raw material|days of cover|purchase|\bpos?\b|which coil|coils? to order|order .*coil|coil .*order"
                   r"|in[- ]transit|\beta\b|arriv|shipment|incoming|\bmaterial\b|\b3\d{7}\b", l_)
             and not re.search(r"loading|loss|downtime|minutes", l_)):
         return "inventory"
-    if re.search(r"break\s*-?\s*downs?|mtbf|mttr|failure|repeat fault", l_):
+    if re.search(r"break\s*-?\s*downs?|mtbf|mttr|failure|repeat fault|fault (types?|famil)|faults\b", l_):
         return "breakdown"
-    if re.search(r"money|rupee|₹|\blakh|crore|\bcost(ing|s)?\b|\binr\b", l_):
+    if re.search(r"money|rupee|₹|\blakh|crore|\bcost(ing|s)?\b|\binr\b|win back", l_):
         return "money"
+    if re.search(r"\boee\b|availability|performance|a\s*/\s*p\s*/\s*q", l_):
+        return "oee"
     if re.search(r"scrap|ppm|reject|quality", l_):
         return "scrap"
     if re.search(r"oee|availability|performance|efficien", l_):
@@ -163,7 +194,12 @@ def engine(q: str) -> dict:
     m = _machine_in(q)
     d = _date_in(q)
     s = _shift_in(q)
+    rg = _range_in(q)
+    if rg:
+        d = None
     ds = d.isoformat() if d else None
+    fa, fb = (rg[0].isoformat(), rg[1].isoformat()) if rg else (ds, ds)
+    per = (f" from {rg[0]:%-d} to {rg[1]:%-d %b}" if rg else f" on {d:%d %b}" if d else "")
     if it == "forecast":
         r_ = forecast_prompt(q)
         f = r_["forecast"]
@@ -219,6 +255,45 @@ def engine(q: str) -> dict:
             hit = [x for x in mats if all(t in words for t in toks(x["description"]))]
             if not hit:
                 hit = [x for x in mats if str(x.get("grade") or "").lower() in words]
+        if re.search(r"supplier", low) and re.search(r"late|otif|on[- ]time|reliab|worst|best", low) and not code:
+            sup = store.t("suppliers").copy()
+            sup = sup[sup.otif_pct.notna()].sort_values("otif_pct")
+            rows = [{"supplier": r_.name, "country": r_.country, "on_time_in_full_pct": round(float(r_.otif_pct)),
+                     "promised_days": int(r_.avg_lead_days or 0), "late_share_pct": round(100 - float(r_.otif_pct))} for r_ in sup.itertuples()]
+            w = rows[0]
+            ans = (f"{w['supplier']} ({w['country']}) is most often late: only {w['on_time_in_full_pct']}% of deliveries arrive on time and in full, "
+                   f"so about {w['late_share_pct']} in 100 are late. Best: {rows[-1]['supplier']} at {rows[-1]['on_time_in_full_pct']}%.")
+            return {"answer": ans, "table": {"columns": list(w.keys()), "rows": rows}, "chart": {"type": "bar", "x": "supplier", "y": ["on_time_in_full_pct"]},
+                    "route": "inventory-model"}
+        if re.search(r"supplier|lead ?times?|from (germany|india|japan|china|korea|austria|sweden|italy)|which country|origin", low) and not code:
+            sup = store.t("suppliers")
+            mat = store.t("materials")
+            cols = set(sup.columns)
+            ctry = next((c for c in sup.get("country", pd.Series(dtype=str)).dropna().unique() if str(c).lower() in low), None)
+            ms = {x["material_code"]: x for x in mats}
+            rows = []
+            for r_ in mat.itertuples():
+                srow = sup[sup.code == getattr(r_, "supplier_code", None)]
+                if not len(srow):
+                    continue
+                sr = srow.iloc[0]
+                if ctry and str(sr.get("country")) != ctry:
+                    continue
+                mx = ms.get(r_.material_code, {})
+                rows.append({"material_code": r_.material_code, "material": r_.description, "supplier": sr["name"],
+                             "country": sr.get("country"), "promised_days": int(mx.get("lead_days") or sr.get("avg_lead_days") or 0),
+                             "real_p90_days": mx.get("lead_p90"), "otif_pct": round(float(sr["otif_pct"]), 0) if "otif_pct" in cols and pd.notna(sr["otif_pct"]) else None})
+            if not rows:
+                return {"answer": "No material in the master comes from " + (ctry or "that country") + ".", "route": "inventory-model"}
+            rows.sort(key=lambda r_: -(r_["promised_days"] or 0))
+            sups = sorted({r_["supplier"] for r_ in rows})
+            lo, hi = min(r_["promised_days"] for r_ in rows), max(r_["promised_days"] for r_ in rows)
+            p90 = [r_["real_p90_days"] for r_ in rows if r_["real_p90_days"]]
+            ans = ((f"{len(rows)} material{'s' if len(rows) != 1 else ''} come{'s' if len(rows) == 1 else ''} from {ctry}" if ctry
+                    else f"{len(rows)} materials from {len(sups)} suppliers")
+                   + f" ({', '.join(sups)}). Promised lead time {lo}–{hi} days"
+                   + (f"; in practice 8 in 10 deliveries arrive within {min(p90):.0f}–{max(p90):.0f} days." if p90 else "."))
+            return {"answer": ans, "table": {"columns": list(rows[0].keys()), "rows": rows}, "chart": {"type": "none"}, "route": "inventory-model"}
         want_po = re.search(r"purchase order|\bpos?\b|in[- ]transit|\beta\b|arriv|deliver(y|ies)|shipment|incoming", low)
         if want_po:
             po = store.t("purchase_orders").merge(store.t("materials")[["material_code", "description"]], on="material_code", how="left")
@@ -302,6 +377,59 @@ def engine(q: str) -> dict:
                    f"Most are in {areas.index[0]} ({int(areas.iloc[0])}).")
             return {"answer": ans, "table": {"columns": list(rows[0].keys()), "rows": rows},
                     "chart": {"type": "none"}, "route": "engine"}
+        mw = _month_in(q)
+        if mw or re.search(r"fault (types?|famil)|faults\b", q, re.I):
+            bd = store.t("breakdowns")
+            g = bd[bd.start_ts.notna()]
+            if mw:
+                g = g[g.start_ts.dt.date >= mw[0]]
+                if mw[1]:
+                    g = g[g.start_ts.dt.date <= mw[1]]
+            when = ("" if not mw else f" since {mw[0]:%B}" if not mw[1] else f" in {mw[0]:%B}")
+            g = g.assign(mins=g.duration_min.clip(upper=7 * 1440).fillna(0))
+            if bm:
+                g = g[g.machine_no == bm]
+                name = store.mname(bm) if bm in store.machine_index.index else str(g.machine_name.iloc[0]) if len(g) else bm
+                if not len(g):
+                    return {"answer": f"{name} has no breakdowns logged{when}.", "route": "engine"}
+                fam = g.fault_family.value_counts()
+                n_top = int(re.search(r"top\s*(\d+)", q, re.I).group(1)) if re.search(r"top\s*(\d+)", q, re.I) else 3
+                if re.search(r"fault|famil|type", q, re.I):
+                    rows = [{"fault_type": f, "breakdowns": int(n), "hours": round(float(g[g.fault_family == f].mins.sum()) / 60, 1)}
+                            for f, n in fam.head(max(n_top, 3)).items()]
+                    ans = (f"Top {min(n_top, len(fam))} fault types on {name}{when}: "
+                           + "; ".join(f"{r_['fault_type']} {r_['breakdowns']}× ({r_['hours']} h)" for r_ in rows[:n_top])
+                           + f". {len(g)} breakdowns in total.")
+                    return {"answer": ans, "table": {"columns": list(rows[0].keys()), "rows": rows},
+                            "chart": {"type": "bar", "x": "fault_type", "y": ["breakdowns"]}, "route": "engine"}
+                tot = float(g.mins.sum())
+                rows = [{"date": r_.start_ts.date().isoformat(), "shift": r_.shift_code, "problem": r_.problem or "—",
+                         "minutes": int(r_.mins), "fault": r_.fault_family, "status": r_.status} for r_ in g.sort_values("start_ts").itertuples()]
+                ans = (f"{name}{when}: {len(g)} breakdown{'s' if len(g) != 1 else ''}, {tot:,.0f} min ({tot/60:.1f} h) in total, "
+                       f"average repair time (MTTR) {tot/len(g)/60:.1f} h. Most common fault: {fam.index[0]} ({int(fam.iloc[0])}×).")
+                return {"answer": ans, "table": {"columns": list(rows[0].keys()), "rows": rows},
+                        "chart": {"type": "bar", "x": "date", "y": ["minutes"]}, "route": "engine"}
+            if not len(g):
+                return {"answer": f"No breakdowns are logged{when}.", "route": "engine"}
+            if re.search(r"fault|famil|type|cause", q, re.I):
+                n_top = int(re.search(r"top\s*(\d+)", q, re.I).group(1)) if re.search(r"top\s*(\d+)", q, re.I) else 5
+                fr = [{"fault_type": f, "breakdowns": int(len(x)), "hours": round(float(x.mins.sum()) / 60, 1), "machines": int(x.machine_no.nunique())}
+                      for f, x in g.groupby("fault_family")]
+                fr.sort(key=lambda r_: -r_["hours"] if re.search(r"hour|time|duration", q, re.I) else -r_["breakdowns"])
+                ans = (f"Top {min(n_top, len(fr))} fault types{when}: " + "; ".join(f"{r_['fault_type']} {r_['breakdowns']}× ({r_['hours']:,} h)" for r_ in fr[:n_top])
+                       + f". {len(g)} breakdowns in total.")
+                return {"answer": ans, "table": {"columns": list(fr[0].keys()), "rows": fr}, "chart": {"type": "bar", "x": "fault_type", "y": ["hours"]}, "route": "engine"}
+            rows = []
+            for mno, x in g.groupby("machine_no"):
+                nm_ = store.mname(mno) if mno in store.machine_index.index else str(x.machine_name.iloc[0])
+                rows.append({"machine": nm_, "breakdowns": int(len(x)), "hours": round(float(x.mins.sum()) / 60, 1),
+                             "mttr_h": round(float(x.mins.mean()) / 60, 1), "top_fault": x.fault_family.value_counts().index[0]})
+            rows.sort(key=lambda r_: (-r_["breakdowns"], -r_["hours"]))
+            t1 = rows[0]
+            ans = (f"{t1['machine']} had the most breakdowns{when}: {t1['breakdowns']} ({t1['hours']} h, mostly {t1['top_fault'].lower()}). "
+                   f"Plant total{when}: {len(g)} breakdowns, {g.mins.sum()/60:,.0f} h on {g.machine_no.nunique()} machines.")
+            return {"answer": ans, "table": {"columns": list(t1.keys()), "rows": rows[:15]},
+                    "chart": {"type": "bar", "x": "machine", "y": ["breakdowns"]}, "route": "engine"}
         if bm:
             from .quality import machine_breakdowns
             h = machine_breakdowns(bm)
@@ -334,7 +462,7 @@ def engine(q: str) -> dict:
         return {"answer": ans, "table": {"columns": list(rows[0].keys()) if rows else [], "rows": rows},
                 "chart": {"type": "bar", "x": "machine", "y": ["hours"]}, "route": "engine"}
     if it == "scrap":
-        sc = scrap(frm=ds, to=ds)
+        sc = scrap(frm=fa, to=fb)
         rows = [{"machine": x["short"], "setting": x["setting"], "process": x["process"], "total": x["total"], "ppm": x["ppm"]} for x in sc["by_machine"][:12]]
         k = sc["kpis"]
         top = sc["by_machine"][0] if sc["by_machine"] else None
@@ -352,13 +480,13 @@ def engine(q: str) -> dict:
         g = g.rename(columns={"desc": "loss_reason", "lakh": "lost_inr_lakh"})
         total = float(le.value_inr.sum()) / 1e5
         scope = (store.mname(m) if m else "the plant") + (f" on {d.strftime('%d %b')}" if d else "")
-        ans = (f"Lost contribution for {scope}: about ₹{total:.1f} lakh. Biggest money leaks: "
+        ans = (f"Value to win back for {scope}: about ₹{total:.1f} lakh in the window. Biggest: "
                + "; ".join(f"{r_.loss_reason} ₹{r_.lost_inr_lakh:.1f} lakh" for r_ in g.head(3).itertuples())
                + ".") if len(g) else f"No losses found for {scope}."
         return {"answer": ans, "table": _table(g), "chart": {"type": "bar", "x": "loss_reason", "y": ["lost_inr_lakh"]}, "route": "engine"}
     if it == "oee":
         if re.search(r"\bshifts\b|by shift|each shift|per shift|shift[- ]wise", q, re.I):
-            p = prod(frm=ds, to=ds, machine=m)
+            p = prod(frm=fa, to=fb, machine=m)
             rows = []
             for sh, g in p.groupby("shift_code"):
                 o = oee_of(g)
@@ -371,7 +499,7 @@ def engine(q: str) -> dict:
                        + f". Best is {best['shift']}, weakest is {worst['shift']} ({best['oee_pct'] - worst['oee_pct']:.1f} points lower).")
                 return {"answer": ans, "table": {"columns": list(rows[0].keys()), "rows": rows},
                         "chart": {"type": "bar", "x": "shift", "y": ["oee_pct", "a_pct", "p_pct"]}, "route": "engine"}
-        p = prod(frm=ds, to=ds, machine=m, shift=s)
+        p = prod(frm=fa, to=fb, machine=m, shift=s)
         if m:
             rows = []
             for (dd, sh), g in p.groupby(["prod_date", "shift_code"]):
@@ -379,7 +507,8 @@ def engine(q: str) -> dict:
                 rows.append({"date": dd.isoformat(), "shift": sh, "oee_pct": round((o["oee"] or 0) * 100, 1),
                              "a_pct": round((o["a"] or 0) * 100, 1), "p_pct": round((o["p"] or 0) * 100, 1)})
             o = oee_of(p)
-            ans = f"{store.mname(m)} OEE {o['oee']*100:.1f}% (A {o['a']*100:.0f}%, P {o['p']*100:.0f}%, Q {o['q']*100:.1f}%)."
+            ans = (f"{store.mname(m)} OEE{per}{' in ' + s if s else ''}: {o['oee']*100:.1f}% — availability {o['a']*100:.0f}%, "
+                   f"performance {o['p']*100:.0f}%, quality {o['q']*100:.1f}%.")
             return {"answer": ans, "table": {"columns": list(rows[0].keys()) if rows else [], "rows": rows[-30:]},
                     "chart": {"type": "line", "x": "date", "y": ["oee_pct"]}, "route": "engine"}
         rows = []
@@ -389,12 +518,12 @@ def engine(q: str) -> dict:
                          "p_pct": round((o["p"] or 0) * 100, 1), "q_pct": round((o["q"] or 0) * 100, 1)})
         rows.sort(key=lambda x: x["oee_pct"])
         o = oee_of(p)
-        ans = f"Plant OEE {o['oee']*100:.1f}%{' on ' + d.strftime('%d %b') if d else ''}{' in ' + s if s else ''}. Lowest: {rows[0]['machine']} {rows[0]['oee_pct']}%."
+        ans = f"Plant OEE {o['oee']*100:.1f}%{per}{' in ' + s if s else ''}. Lowest: {rows[0]['machine']} {rows[0]['oee_pct']}%."
         return {"answer": ans, "table": {"columns": list(rows[0].keys()), "rows": rows},
                 "chart": {"type": "bar", "x": "machine", "y": ["oee_pct"]}, "route": "engine"}
     if it == "losses":
         from .voice import KEYWORDS
-        le = losses(frm=ds, to=ds, machine=m, shift=s)
+        le = losses(frm=fa, to=fb, machine=m, shift=s)
         le = le[(le.category != "Planned") & (le.unit == "min")]
         low = q.lower()
         codes = [c for c, kws in KEYWORDS.items() if any(k.lower() in low for k in kws) and not c.startswith(("Q", "PL"))]
@@ -439,7 +568,7 @@ def _safe_sql(sql: str) -> str | None:
 def _ask(question: str) -> dict:
     it = _intent(question)
     if (it in ("forecast", "why", "capacity", "tools", "inventory", "money")
-            or (it == "breakdown" and (_any_machine_in(question) or OPEN_RE.search(question)))
+            or (it == "breakdown" and (_any_machine_in(question) or OPEN_RE.search(question) or _month_in(question)))
             or not settings.llm_enabled):
         out = engine(question)
         out["mode"] = "engine"
