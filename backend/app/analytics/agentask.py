@@ -429,7 +429,7 @@ def propose(question: str, user: dict) -> dict | None:
     who = item.get("short") or ""
     return {
         "route": "agent-action", "mode": "engine",
-        "answer": f"I've drafted {'an' if meta['label'][:1].lower() in 'aeiou' else 'a'} {meta['label'][:1].lower() + meta['label'][1:]} for {who}. " + ("Check it, then confirm to post it." if can else
+        "answer": f"I've drafted {'an' if meta['label'][:1].lower() in 'aeiou' else 'a'} {meta['label'] if meta['label'].startswith('Sunday') else meta['label'][:1].lower() + meta['label'][1:]} for {who}. " + ("Check it, then confirm to post it." if can else
                   "Your role can't post it — it is ready for an approver."),
         "proposal": {"action": item, "action_type": t, "label": meta["label"], "sap": meta["sap"], "owner": ROLE.get(meta["owner"], meta["owner"]),
                      "doc": doc, "evidence": evidence, "value_inr": item.get("value_inr", 0), "approvers": approvers,
