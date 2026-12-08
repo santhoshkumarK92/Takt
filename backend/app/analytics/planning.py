@@ -231,7 +231,19 @@ def capacity(uplift_customer: str | None = None, uplift_pct: float = 0.0, oee_ga
             sugg.append({"type": "sunday", "machine_no": r_["machine_no"], "short": r_["short"],
                          "text": f"Or plan Sunday working on {r_['short']} in {dt.date.fromisoformat(peak['month']).strftime('%b')}."})
     cust = store.t("customers")
-    return {"months": [m.isoformat() for m in fut], "machines": rows, "suggestions": sugg[:10],
+    # delivery risk: hours a machine can't cover in a month, shared over the customers whose parts it runs that month
+    names = cust.set_index("code").name.to_dict()
+    risk: dict[tuple, float] = {}
+    for r_ in rows:
+        for mo in r_["months"]:
+            if mo["avail_h"] and mo["need_h"] > mo["avail_h"]:
+                short = (mo["need_h"] - mo["avail_h"]) / mo["need_h"]
+                gm = dm[(dm.machine_no == r_["machine_no"]) & (dm.month == mo["month"])]
+                for c_, q_ in gm.groupby("customer").qty.sum().items():
+                    risk[(c_, mo["month"])] = risk.get((c_, mo["month"]), 0.0) + float(q_) * short
+    at_risk = [{"code": c_, "name": names.get(c_, c_), "month": mo_, "pcs": int(round(v, -2))} for (c_, mo_), v in risk.items() if v >= 50]
+    at_risk.sort(key=lambda x: -x["pcs"])
+    return {"months": [m.isoformat() for m in fut], "machines": rows, "suggestions": sugg[:10], "delivery_risk": at_risk,
             "scenario": {"uplift_customer": uplift_customer, "uplift_pct": uplift_pct, "oee_gain_pts": oee_gain_pts,
                          "sunday_working": sunday_working, "uplift_month": uplift_month},
             "customers": records(cust[["code", "name"]]), "is_sample": True}

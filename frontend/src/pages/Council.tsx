@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { PageProps } from "../App";
 import { post, qs, useApi } from "../lib/api";
 import { dshort, inr, pct } from "../lib/format";
@@ -6,183 +7,433 @@ import { AiChip, Badge, Card, PageState } from "../components/ui";
 import { ChapterIntro, DocChip } from "../components/story-ui";
 import { Icon } from "../components/Icon";
 
-const SEATS: Record<string, { x: number; y: number }> = {
-  coordinator: { x: 50, y: 9 }, maintenance: { x: 12, y: 40 }, planning: { x: 88, y: 40 }, quality: { x: 26, y: 86 }, supply: { x: 74, y: 86 },
-};
+/* ------------------------------------------------------------------ plain-language maps */
 const ICON: Record<string, string> = { spark: "spark", wrench: "wrench", shield: "shield", calendar: "calendar", box: "box" };
-const ROLE: Record<string, string> = { maintenance: "Maintenance", supervisor: "Supervisor", planning: "Planning", quality: "Quality", stores: "Stores", plant_head: "Plant Head", admin: "Admin" };
-const AUTO: Record<string, { k: string; l: string }> = { auto: { k: "good", l: "Auto" }, approve: { k: "info", l: "Needs approval" }, suggest: { k: "muted", l: "Suggest only" } };
+const KIND: Record<string, { label: string; icon: string }> = {
+  regrind: { label: "Work order", icon: "wrench" },
+  pm: { label: "Work order", icon: "wrench" },
+  move: { label: "Move a batch", icon: "arrow" },
+  first_off: { label: "Quality check", icon: "shield" },
+  pr: { label: "Purchase request", icon: "box" },
+  sunday: { label: "Extra shift", icon: "calendar" },
+  watch: { label: "Keep an eye on", icon: "eye" },
+};
+const PLURAL: Record<string, [string, string]> = {
+  "Work order": ["work order", "work orders"], "Move a batch": ["batch move", "batch moves"], "Quality check": ["quality check", "quality checks"],
+  "Purchase request": ["purchase request", "purchase requests"], "Extra shift": ["extra shift", "extra shifts"], "Keep an eye on": ["press to watch", "presses to watch"],
+};
+/** The plan in a few lines: one per kind of action, biggest value first. Built from the plan itself, so it never drifts from the cards. */
+function digest(plan: any[]) {
+  const by = new Map<string, { label: string; icon: string; n: number; value: number; where: string[] }>();
+  plan.forEach((p) => {
+    const k = KIND[p.action_type] ?? KIND.watch;
+    const g = by.get(k.label) ?? { ...k, n: 0, value: 0, where: [] };
+    g.n += 1; g.value += Math.max(0, p.value_inr || 0);
+    const w = String(p.short ?? "").replace(/^FB \d+T\s+/, "");
+    if (w && !g.where.includes(w)) g.where.push(w);
+    by.set(k.label, g);
+  });
+  return [...by.values()].sort((a, b) => b.value - a.value).map((g) => ({
+    ...g, title: `${g.n} ${PLURAL[g.label]?.[g.n > 1 ? 1 : 0] ?? g.label}`,
+    where: g.where.slice(0, 2).join(", ") + (g.where.length > 2 ? ` +${g.where.length - 2}` : ""),
+  }));
+}
+const SHIFT: Record<string, string> = { S1: "Shift 1 · 06:00–14:00", S2: "Shift 2 · 14:00–22:30", S3: "Shift 3 · 22:30–06:00" };
+const when = (s?: string) => (s ? SHIFT[s] ?? s.charAt(0).toUpperCase() + s.slice(1) : "—");
+const UNDO_MS = 5000;
+
+type Decision = "approved" | "rejected";
+type ItemState = { decision: Decision; executed?: any; busy?: boolean };
+type Pending = { keys: string[]; decision: Decision; label: string };
+type Toast = { kind: "good" | "crit" | "info"; text: string };
 
 export default function Council({ user }: PageProps) {
-  const [planDate, setPlanDate] = useState<string>("");
+  const [planDate, setPlanDate] = useState("");
   const { data: d, loading, error, reload } = useApi<any>(`/api/council${qs({ plan_date: planDate })}`);
-  const [shown, setShown] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [state, setState] = useState<Record<string, { decision: string; executed?: any; busy?: boolean }>>({});
+  const [state, setState] = useState<Record<string, ItemState>>({});
   const [timeline, setTimeline] = useState<any[]>([]);
-  const timer = useRef<number | null>(null);
-  const list = useRef<HTMLDivElement | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [showWhy, setShowWhy] = useState(false);
+  const [shown, setShown] = useState(0);
+  const undoTimer = useRef<number | null>(null);
+  const playTimer = useRef<number | null>(null);
+  const why = useRef<HTMLDivElement | null>(null);
+  const msgs = useRef<HTMLDivElement | null>(null);
+  const toastTimer = useRef<number | null>(null);
 
-  useEffect(() => () => { if (timer.current) window.clearInterval(timer.current); }, []);
-  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }); }, [shown]);
+  /* sync server state (executed / decided items) */
   useEffect(() => {
     if (!d) return;
-    const init: Record<string, any> = {};
+    const init: Record<string, ItemState> = {};
     d.plan.forEach((p: any) => {
       if (p.executed) init[p.key] = { decision: "approved", executed: p.executed };
       else if (p.decision) init[p.key] = { decision: p.decision.decision };
     });
     setState(init);
     setTimeline(d.timeline ?? []);
+    setShown(0);
   }, [d]);
 
-  const convene = () => {
-    if (!d) return;
-    setShown(0); setRunning(true);
-    if (timer.current) window.clearInterval(timer.current);
-    let i = 0;
-    timer.current = window.setInterval(() => {
-      i += 1; setShown(i);
-      if (i >= d.transcript.length) { window.clearInterval(timer.current!); setRunning(false); }
-    }, 1100);
+  const pendingRef = useRef<Pending | null>(null);
+  const planRef = useRef<any>(null);
+  pendingRef.current = pending;
+  planRef.current = d;
+  useEffect(() => () => {
+    [undoTimer, playTimer, toastTimer].forEach((t) => t.current && window.clearTimeout(t.current));
+    const p = pendingRef.current, plan = planRef.current;     // leaving inside the undo window still sends the decision
+    if (p && plan) plan.plan.filter((x: any) => p.keys.includes(x.key)).forEach((x: any) =>
+      post("/api/council/decide", { plan_date: plan.plan_date, action_key: x.key, decision: p.decision, action: x }).catch(() => undefined));
+  }, []);
+
+  const flash = (t: Toast) => {
+    setToast(t);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 4000);
   };
 
-  const decide = async (p: any, decision: "approved" | "rejected") => {
-    setState((s) => ({ ...s, [p.key]: { decision, busy: true } }));
-    try {
-      const r = await post<any>("/api/council/decide", { plan_date: d.plan_date, action_key: p.key, decision, action: p });
-      setState((s) => ({ ...s, [p.key]: { decision, executed: r.executed } }));
-      if (r.executed) setTimeline((t) => [{ ...r.executed, title: `${r.executed.doc_no} · ${p.action}` }, ...t]);
-    } catch (e: any) {
-      setState((s) => { const n = { ...s }; delete n[p.key]; return n; });
-      alert(e.message);
+  /* ------------------------------------------------------------------ decisions (with an undo window) */
+  const commit = async (p: Pending) => {
+    const items = d.plan.filter((x: any) => p.keys.includes(x.key));
+    setState((s) => ({ ...s, ...Object.fromEntries(items.map((x: any) => [x.key, { decision: p.decision, busy: true }])) }));
+    let ok = 0;
+    for (const x of items) {                      // sequential: keeps document numbers in order
+      try {
+        const r = await post<any>("/api/council/decide", { plan_date: d.plan_date, action_key: x.key, decision: p.decision, action: x });
+        setState((s) => ({ ...s, [x.key]: { decision: p.decision, executed: r.executed } }));
+        if (r.executed) setTimeline((t) => [{ ...r.executed, title: `${r.executed.doc_no} · ${x.action}` }, ...t]);
+        ok += 1;
+      } catch (e: any) {
+        setState((s) => { const n = { ...s }; delete n[x.key]; return n; });
+        flash({ kind: "crit", text: `${x.action}: ${e.message}` });
+      }
     }
+    if (ok && p.decision === "approved") flash({ kind: "good", text: `${ok} action${ok > 1 ? "s" : ""} sent — owners notified` });
   };
+
+  const queue = (items: any[], decision: Decision) => {
+    if (!items.length) return;
+    if (pending) { if (undoTimer.current) window.clearTimeout(undoTimer.current); commit(pending); }
+    const p: Pending = { keys: items.map((x) => x.key), decision,
+      label: items.length > 1 ? `${items.length} actions ${decision}` : `“${items[0].action}” ${decision}` };
+    setPending(p);
+    undoTimer.current = window.setTimeout(() => { setPending(null); commit(p); }, UNDO_MS);
+  };
+
+  const undo = () => {
+    if (undoTimer.current) window.clearTimeout(undoTimer.current);
+    setPending(null);
+    flash({ kind: "info", text: "Undone — nothing was sent" });
+  };
+
+  /* ------------------------------------------------------------------ debate replay */
+  /* Plays the agents' negotiation message by message: the next speaker "types" for a time that scales with
+     what it is about to say, objections and resolutions get a beat longer, and the view follows the conversation. */
+  const stop = () => { if (playTimer.current) window.clearTimeout(playTimer.current); playTimer.current = null; };
+  const play = (from = 0) => {
+    if (!d) return;
+    stop();
+    setShown(from);
+    const step = (i: number) => {
+      if (i >= d.transcript.length) { playTimer.current = null; return; }
+      const m = d.transcript[i];
+      const ms = Math.min(2600, 650 + m.text.length * 9) + (m.kind === "say" ? 0 : 500);
+      playTimer.current = window.setTimeout(() => { setShown(i + 1); step(i + 1); }, ms);
+    };
+    step(from);
+  };
+  const openWhy = () => {
+    if (showWhy) { stop(); setShowWhy(false); return; }
+    setShowWhy(true);
+    play(0);
+    window.setTimeout(() => why.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
+  const skip = () => { stop(); setShown(d?.transcript.length ?? 0); };
+  useEffect(() => { msgs.current?.scrollTo({ top: msgs.current.scrollHeight, behavior: "smooth" }); }, [shown]);
+
+  /* ------------------------------------------------------------------ derived view */
+  const view = useMemo(() => {
+    if (!d) return null;
+    const isPending = (k: string) => !!pending?.keys.includes(k);
+    const status = (p: any) => (state[p.key] || p.executed || p.decision ? "done" : isPending(p.key) ? "pending"
+      : p.autonomy === "suggest" ? "suggest" : p.can_approve ? "mine" : "others");
+    const groups: Record<string, any[]> = { mine: [], pending: [], others: [], suggest: [], done: [] };
+    d.plan.forEach((p: any) => groups[status(p)].push(p));
+    const approved = d.plan.filter((p: any) => state[p.key]?.decision === "approved");
+    const sim = d.simulation ?? {};
+    const live = Math.min(0.95, (sim.baseline_oee ?? 0) + approved.reduce((a: number, p: any) => a + (p.oee_pts || 0), 0) / 100);
+    const resolution = [...d.transcript].reverse().find((m: any) => m.kind === "resolution" && d.story_press && m.text.startsWith("Conflict"));
+    return {
+      groups, sim, live,
+      approvedVal: approved.reduce((a: number, p: any) => a + Math.max(0, p.value_inr || 0), 0),
+      mineVal: groups.mine.reduce((a: number, p: any) => a + Math.max(0, p.value_inr || 0), 0),
+      resolution,
+    };
+  }, [d, state, pending]);
 
   const agents: any[] = d?.agents ?? [];
-  const talking = d && shown > 0 && shown <= d.transcript.length ? d.transcript[shown - 1].agent : running ? "coordinator" : null;
-  const done = d && shown >= d.transcript.length;
-  const sim = d?.simulation;
-  const approvedVal = d ? d.plan.filter((p: any) => state[p.key]?.decision === "approved").reduce((a: number, p: any) => a + (p.value_inr || 0), 0) : 0;
+  const agentOf = (id: string) => agents.find((a) => a.id === id);
 
   return (
     <PageState loading={loading && !d} error={error} retry={reload}>
-      {d && (
+      {d && view && (
         <>
-          <ChapterIntro kicker="Chapter 4 · Act — tomorrow's plan, agreed" />
-          <div className="row between wrap">
-            <div className="row wrap">
-              <span className="window-chip"><Icon name="calendar" size={13} /> Plan for {dshort(d.plan_date)}</span>
-              <input type="date" className="input" style={{ width: 170 }} value={planDate || d.plan_date} onChange={(e) => setPlanDate(e.target.value)} />
-              <AiChip mode={d.mode} />
+          <ChapterIntro kicker="Chapter 4 · Act — tomorrow's plan, agreed"
+            right={
+              <div className="row wrap" style={{ gap: 8 }}>
+                <AiChip mode={d.mode} />
+                <label className="cc-date" title="Plan another day">
+                  <Icon name="calendar" size={13} />
+                  <input type="date" value={planDate || d.plan_date} onChange={(e) => setPlanDate(e.target.value)} aria-label="Plan date" />
+                </label>
+              </div>
+            } />
+
+          {/* ---------------- 1 · the decision, first */}
+          <section className="card cc-hero" data-story="plan">
+            <div className="cc-hero-main">
+              <div className="hero-k">Tomorrow · {dshort(d.plan_date)}</div>
+              <div className="cc-hero-v">{inr(d.value_total_inr)}</div>
+              <div className="cc-hero-s">to win back with <b>{d.plan.length} actions</b>:</div>
+              <ul className="cc-digest">
+                {digest(d.plan).map((g) => (
+                  <li key={g.label}>
+                    <span className="cc-digest-ic"><Icon name={g.icon} size={13} /></span>
+                    <span className="grow"><b>{g.title}</b>{g.where && <span className="muted"> · {g.where}</span>}</span>
+                    <span className="mono">{g.value > 0 ? inr(g.value) : "—"}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="cc-counts">
+                <span className="c-mine"><b>{view.groups.mine.length}</b> need you</span>
+                <span className="c-others"><b>{view.groups.others.length}</b> with other teams</span>
+                <span className="c-done"><b>{view.groups.done.length}</b> done</span>
+              </div>
+              <div className="row wrap" style={{ marginTop: 16, gap: 8 }}>
+                {view.groups.mine.length > 0 && (
+                  <button className="btn btn-primary" onClick={() => queue(view.groups.mine, "approved")}>
+                    <Icon name="check" size={15} /> Approve all {view.groups.mine.length} · {inr(view.mineVal)}
+                  </button>
+                )}
+                <button className="btn" onClick={openWhy}>
+                  <Icon name={showWhy ? "x" : "play"} size={15} /> {showWhy ? "Hide the debate" : "Watch the agents debate"}
+                </button>
+              </div>
             </div>
-            {sim && (
-              <div className="sim">
-                <span className="muted">If the plan runs:</span>
-                <b className="mono">{pct(sim.baseline_oee)}</b><Icon name="arrow" size={14} /><b className="mono good">{pct(sim.with_plan_oee)}</b>
-                <Badge kind="good">+{sim.oee_pts} pts · {inr(sim.value_inr)}</Badge>
+            <div className="cc-gauge" aria-label="Expected OEE tomorrow">
+              <div className="cc-gauge-k">Expected OEE tomorrow</div>
+              <GaugeRow label="Without the plan" v={view.sim.baseline_oee} tone="muted" />
+              <GaugeRow label="With what you approved" v={view.live} tone="brand" />
+              <GaugeRow label="With the full plan" v={view.sim.with_plan_oee} tone="good" ghost />
+              <div className="cc-gauge-f">Approved so far <b className="mono">{inr(view.approvedVal)}</b> of {inr(d.value_total_inr)}</div>
+            </div>
+          </section>
+
+          {/* ---------------- 2 · the one trade-off worth telling */}
+          {view.resolution && (
+            <div className="cc-conflict">
+              <span className="cc-conflict-ic"><Icon name="spark" size={16} /></span>
+              <div className="grow">
+                <div className="cc-conflict-k">The trade-off the agents settled</div>
+                <div className="cc-conflict-t">{view.resolution.text.replace(/^Conflict on /, "")}</div>
               </div>
-            )}
-          </div>
-          <div className="grid g-main-r" data-story="council">
-            <Card title="The council" sub="Four specialists and a coordinator" icon="agents">
-              <div className="council-stage">
-                <div className="round-table" />
-                <div className="round-core">KERNEL<br />COUNCIL</div>
-                {agents.map((a) => {
-                  const s = SEATS[a.id] ?? { x: 50, y: 50 };
-                  return (
-                    <div key={a.id} className={`agent-seat ${talking === a.id ? "talking" : ""}`} style={{ left: `calc(${s.x}% - 65px)`, top: `calc(${s.y}% - 28px)`, ["--ac" as any]: a.color }}>
-                      <div className="agent-orb"><Icon name={ICON[a.icon] ?? "agents"} size={22} /></div>
-                      <div className="an" style={{ color: `color-mix(in srgb, ${a.color} 78%, #0f2238)` }}>{a.name}</div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="col" style={{ gap: 7 }}>
-                {agents.map((a) => <div key={a.id} className="row" style={{ fontSize: 12, alignItems: "flex-start" }}><span style={{ width: 8, height: 8, borderRadius: 4, background: a.color, marginTop: 5, flexShrink: 0 }} /><span><b style={{ color: `color-mix(in srgb, ${a.color} 78%, #0f2238)` }}>{a.name}</b> <span className="muted">{a.goal}</span></span></div>)}
-              </div>
-              <button className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 14 }} onClick={convene} disabled={running}>
-                <Icon name="play" size={15} /> {running ? "Council in session…" : shown ? "Replay the debate" : "Convene the council"}
-              </button>
-            </Card>
-            <Card title="Debate transcript" sub="Watch for the conflict on MFA-1 — the most-broken punch on one of the most-loaded presses" icon="chat">
-              <div className="msgs" ref={list}>
-                {shown === 0 && <div className="empty"><Icon name="agents" size={28} /><div style={{ marginTop: 8 }}>Press <b>Convene the council</b> to watch the agents negotiate tomorrow's plan.</div></div>}
-                {d.transcript.slice(0, shown).map((m: any, i: number) => {
-                  const a = agents.find((x) => x.id === m.agent);
-                  return (
-                    <div key={i} className={`msg ${m.kind}`} style={{ ["--ac" as any]: a?.color }}>
-                      <div className="agent-orb" style={{ width: 30, height: 30, flexShrink: 0, ["--ac" as any]: a?.color }}><Icon name={ICON[a?.icon] ?? "agents"} size={14} /></div>
-                      <div className="bubble">
-                        <div className="who">{a?.name}{m.kind === "objection" ? " · objection" : m.kind === "resolution" ? " · resolution" : ""}</div>
-                        {m.text}
+            </div>
+          )}
+
+          {/* ---------------- 3 · the plan, grouped by who acts */}
+          <Lane title="Needs your decision" sub="Approve or reject — you get 5 seconds to undo" tone="mine" items={view.groups.mine}
+            empty={view.groups.done.length ? "You're all caught up." : "Nothing here needs your sign-off."}
+            render={(p) => <PlanCard key={p.key} p={p} a={agentOf(p.agent)} open={open === p.key} onToggle={() => setOpen(open === p.key ? null : p.key)}
+              actions={<>
+                <button className="btn btn-sm btn-good" onClick={() => queue([p], "approved")}><Icon name="check" size={13} /> Approve</button>
+                <button className="btn btn-sm btn-ghost" onClick={() => queue([p], "rejected")}>Reject</button>
+              </>} />} />
+
+          {view.groups.pending.length > 0 && (
+            <Lane title="Sending…" tone="pending" items={view.groups.pending}
+              render={(p) => <PlanCard key={p.key} p={p} a={agentOf(p.agent)} faded actions={<span className="muted cc-small">{pending?.decision}</span>} />} />
+          )}
+
+          {(view.groups.others.length > 0 || view.groups.suggest.length > 0) && (
+            <Lane title="With other teams" sub={`Shown for context — your role (${user.role_name}) can't sign these`} tone="others"
+              items={[...view.groups.others, ...view.groups.suggest]}
+              render={(p) => <PlanCard key={p.key} p={p} a={agentOf(p.agent)} open={open === p.key} onToggle={() => setOpen(open === p.key ? null : p.key)}
+                actions={<span className="cc-wait"><Icon name={p.autonomy === "suggest" ? "eye" : "clock"} size={12} />
+                  {p.autonomy === "suggest" ? "Suggestion only" : `Waiting on ${(p.approvers ?? []).filter((r: string) => r !== "Plant Head").join(" / ") || "Plant Head"}`}</span>} />} />
+          )}
+
+          {view.groups.done.length > 0 && (
+            <Lane title="Done" sub="Documents written and owners notified" tone="done" items={view.groups.done}
+              render={(p) => {
+                const st: ItemState | undefined = state[p.key] ?? (p.executed ? { decision: "approved", executed: p.executed }
+                  : p.decision ? { decision: p.decision.decision } : undefined);
+                return <PlanCard key={p.key} p={p} a={agentOf(p.agent)} faded={st?.decision === "rejected"} open={open === p.key}
+                  onToggle={() => setOpen(open === p.key ? null : p.key)}
+                  actions={st?.busy ? <span className="muted cc-small">Agent executing…</span>
+                    : <Badge kind={st?.decision === "approved" ? "good" : "muted"} dot>{st?.executed?.mode === "auto" ? "auto, within policy" : st?.decision}</Badge>}
+                  footer={st?.executed ? <DocChip doc={st.executed} /> : null} />;
+              }} />
+          )}
+
+          {/* ---------------- 4 · the reasoning, on demand */}
+          {showWhy && (() => {
+            const total = d.transcript.length;
+            const live = shown < total;
+            const next = live ? d.transcript[shown] : null;
+            const speaker = next ? agentOf(next.agent) : null;
+            return (
+              <div data-story="council" ref={why}>
+                <Card title="The council, live" icon="agents"
+                  sub={live ? `Negotiating tomorrow's plan · ${shown} of ${total}` : "Agreed — the plan above is what they settled on"}
+                  right={live
+                    ? <button className="btn btn-sm" onClick={skip}>Skip to the end</button>
+                    : <button className="btn btn-sm" onClick={() => play(0)}><Icon name="refresh" size={13} /> Replay</button>}>
+                  <div className={`cc-agents ${live ? "live" : ""}`}>
+                    {agents.map((a) => (
+                      <div key={a.id} className={`cc-agent ${speaker?.id === a.id ? "talking" : ""}`} style={{ ["--ac" as any]: a.color }}>
+                        <span className="agent-orb sm"><Icon name={ICON[a.icon] ?? "agents"} size={14} /></span>
+                        <span><b>{a.name}</b><small>{a.goal}</small></span>
                       </div>
-                    </div>
-                  );
-                })}
-                {running && <div className="msg"><div className="bubble"><span className="typing"><i /><i /><i /></span></div></div>}
-              </div>
-            </Card>
-          </div>
-          <Card title="Agreed plan — approve and it acts" sub={done || shown === 0 ? d.summary : "Plan forms as the agents agree…"} icon="check"
-            right={<div className="col right" style={{ gap: 2 }}><span className="mono" style={{ color: "var(--good)", fontWeight: 700 }}>Expected value {inr(d.value_total_inr)}</span><span className="muted mono" style={{ fontSize: 11 }}>approved so far {inr(approvedVal)}</span></div>}>
-            <div className="grid g-3" data-story="plan">
-              {d.plan.map((p: any) => {
-                const a = agents.find((x) => x.id === p.agent);
-                const st = state[p.key];
-                const au = AUTO[p.autonomy] ?? AUTO.approve;
-                return (
-                  <div key={p.key} className={`plan-card ${st?.decision ?? ""} ${p.story ? "story" : ""}`} style={{ ["--ac" as any]: a?.color, opacity: !done && shown > 0 ? 0.5 : 1 }}>
-                    <div className="row between">
-                      <div className="row" style={{ gap: 6 }}>
-                        <Badge kind={p.priority === 1 ? "crit" : p.priority === 2 ? "watch" : "muted"}>P{p.priority} · {p.shift}</Badge>
-                        <Badge kind={au.k}>{au.l}</Badge>
-                      </div>
-                      <span className="mono" style={{ color: p.value_inr >= 0 ? "var(--good)" : "var(--crit)", fontSize: 12.5 }}>{inr(p.value_inr)}</span>
-                    </div>
-                    <div style={{ fontWeight: 650 }}>{p.action}</div>
-                    <div className="muted" style={{ fontSize: 12 }}>{p.short} · {p.owner}{p.oee_pts ? ` · +${p.oee_pts} OEE pts` : ""}</div>
-                    <div style={{ fontSize: 12, color: "var(--text-2)" }}>{p.reason}</div>
-                    <div className="muted" style={{ fontSize: 11 }}><Icon name="database" size={11} /> {p.sap} · approvers: {(p.approvers ?? []).map((r: string) => ROLE[r] ?? r).join(", ")}</div>
-                    <div className="row" style={{ marginTop: 4, gap: 6 }}>
-                      <span style={{ fontSize: 11, color: a?.color, fontWeight: 650 }}>{a?.name}</span>
-                      <span className="grow" />
-                      {st?.executed ? null
-                        : st?.busy ? <span className="muted" style={{ fontSize: 12 }}>Agent executing…</span>
-                        : st ? <Badge kind={st.decision === "approved" ? "good" : "muted"} dot>{st.decision}</Badge>
-                        : p.autonomy === "suggest" ? <span className="muted" style={{ fontSize: 11 }}>Suggestion only (Trust Center)</span>
-                        : p.can_approve ? (
-                          <>
-                            <button className="btn btn-sm btn-good" onClick={() => decide(p, "approved")}><Icon name="check" size={13} /> Approve</button>
-                            <button className="btn btn-sm btn-crit" onClick={() => decide(p, "rejected")} aria-label="Reject"><Icon name="x" size={13} /></button>
-                          </>
-                        ) : <span className="muted" style={{ fontSize: 11 }}><Icon name="lock" size={11} /> {(p.approvers ?? []).map((r: string) => ROLE[r] ?? r).slice(0, 2).join(" / ")} approves</span>}
-                    </div>
-                    {st?.executed && <DocChip doc={st.executed} />}
+                    ))}
                   </div>
-                );
-              })}
-            </div>
-          </Card>
-          <Card title="Action timeline" sub={`What the agents did — documents written and owners notified (${user.role_name} view)`} icon="clock">
-            {timeline.length === 0 ? <div className="empty">No actions yet — approve a plan item above.</div> : (
+                  <div className="cc-progress"><i style={{ width: `${(shown / Math.max(1, total)) * 100}%` }} /></div>
+                  <div className="msgs" ref={msgs}>
+                    {d.transcript.slice(0, shown).map((m: any, i: number) => {
+                      const a = agentOf(m.agent);
+                      return (
+                        <div key={i} className={`msg ${m.kind}`} style={{ ["--ac" as any]: a?.color }}>
+                          <span className="agent-orb sm"><Icon name={ICON[a?.icon] ?? "agents"} size={13} /></span>
+                          <div className="bubble">
+                            <div className="who">{a?.name}
+                              {m.kind === "objection" && <span className="cc-tag t-obj">objects</span>}
+                              {m.kind === "resolution" && <span className="cc-tag t-res">resolves</span>}
+                            </div>
+                            {m.text}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {live && speaker && (
+                      <div className="msg cc-typing" style={{ ["--ac" as any]: speaker.color }}>
+                        <span className="agent-orb sm"><Icon name={ICON[speaker.icon] ?? "agents"} size={13} /></span>
+                        <div className="bubble">
+                          <div className="who">{speaker.name} {next?.kind === "objection" ? "is raising an objection" : next?.kind === "resolution" ? "is resolving" : "is thinking"}</div>
+                          <span className="typing"><i /><i /><i /></span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              </div>
+            );
+          })()}
+
+          {timeline.length > 0 && (
+            <details className="card cc-log">
+              <summary><Icon name="clock" size={15} /> Activity log <span className="muted">· {timeline.length} entries</span></summary>
               <div className="timeline">
-                {timeline.slice(0, 14).map((t: any, i: number) => (
+                {timeline.slice(0, 20).map((t: any, i: number) => (
                   <div key={`${t.doc_no}-${i}`} className={`tl ${t.action_type === "notify" ? "tl-n" : ""}`}>
                     <span className="tl-dot" />
                     <div className="grow">
                       <div style={{ fontSize: 12.5 }}><b className="mono">{t.doc_no}</b> · {t.title}</div>
-                      <div className="muted" style={{ fontSize: 11 }}>{t.mode === "auto" ? "auto-executed within policy" : `approved by ${t.decided_by}`} · {t.created_at ? new Date(t.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}</div>
+                      <div className="muted" style={{ fontSize: 11 }}>
+                        {t.mode === "auto" ? "auto-executed within policy" : `by ${t.decided_by}`}
+                        {t.created_at ? ` · ${new Date(t.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
+                      </div>
                     </div>
-                    <Badge kind={t.action_type === "notify" ? "muted" : "info"}>{t.action_type}</Badge>
+                    <Badge kind={t.action_type === "notify" ? "muted" : "info"}>{t.action_type === "notify" ? "notified" : KIND[t.action_type]?.label ?? t.action_type}</Badge>
                   </div>
                 ))}
               </div>
-            )}
-          </Card>
+            </details>
+          )}
+
+          {/* ---------------- undo + toasts */}
+          {(pending || toast) && (
+            <div className="cc-toast-wrap" role="status" aria-live="polite">
+              {pending ? (
+                <div className="cc-toast">
+                  <Icon name={pending.decision === "approved" ? "check" : "x"} size={15} />
+                  <span className="grow ellipsis">{pending.label}</span>
+                  <button className="btn btn-sm" onClick={undo}>Undo</button>
+                  <i className="cc-toast-bar" style={{ animationDuration: `${UNDO_MS}ms` }} key={pending.keys.join()} />
+                </div>
+              ) : toast && (
+                <div className={`cc-toast t-${toast.kind}`}>
+                  <Icon name={toast.kind === "crit" ? "alert" : "check"} size={15} />
+                  <span className="grow">{toast.text}</span>
+                  <button className="btn btn-ghost btn-sm" onClick={() => setToast(null)} aria-label="Dismiss"><Icon name="x" size={13} /></button>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </PageState>
+  );
+}
+
+/* ------------------------------------------------------------------ pieces */
+function GaugeRow({ label, v, tone, ghost }: { label: string; v?: number; tone: string; ghost?: boolean }) {
+  return (
+    <div className={`cc-g ${ghost ? "ghost" : ""}`}>
+      <span>{label}</span>
+      <b className="mono">{pct(v ?? null)}</b>
+      <div className="cc-g-t"><i className={`t-${tone}`} style={{ width: `${Math.max(2, (v ?? 0) * 100)}%` }} /></div>
+    </div>
+  );
+}
+
+function Lane({ title, sub, tone, items, render, empty }: {
+  title: string; sub?: string; tone: string; items: any[]; render: (p: any) => ReactNode; empty?: string;
+}) {
+  return (
+    <section className={`cc-lane l-${tone}`}>
+      <div className="cc-lane-h">
+        <h3>{title} <span className="cc-n">{items.length}</span></h3>
+        {sub && <span className="muted">{sub}</span>}
+      </div>
+      {items.length ? <div className="cc-cards">{items.map(render)}</div> : <div className="cc-empty"><Icon name="check" size={14} /> {empty}</div>}
+    </section>
+  );
+}
+
+function PlanCard({ p, a, actions, footer, open, onToggle, faded }: {
+  p: any; a?: any; actions?: ReactNode | null; footer?: ReactNode | null; open?: boolean; onToggle?: () => void; faded?: boolean;
+}) {
+  const k = KIND[p.action_type] ?? KIND.watch;
+  return (
+    <article className={`cc-card ${p.story ? "story" : ""} ${faded ? "faded" : ""}`} style={{ ["--ac" as any]: a?.color }}>
+      <div className="cc-card-top">
+        <span className="cc-kind"><Icon name={k.icon} size={12} /> {k.label}</span>
+        {p.priority === 1 && <span className="cc-urgent">Urgent</span>}
+        <span className="grow" />
+        <b className={`mono ${p.value_inr > 0 ? "good" : "muted"}`}>{p.value_inr > 0 ? `+${inr(p.value_inr)}` : "—"}</b>
+      </div>
+      <div className="cc-what">{p.action}</div>
+      <div className="cc-where">{p.short} · {when(p.shift)}</div>
+      <div className="cc-card-f">
+        {onToggle && (
+          <button className="cc-more" onClick={onToggle} aria-expanded={!!open}>
+            {open ? "Less" : "Why?"} <Icon name={open ? "x" : "arrow"} size={11} />
+          </button>
+        )}
+        <span className="grow" />
+        {actions}
+      </div>
+      {open && (
+        <dl className="cc-detail">
+          <dt>Why</dt><dd>{p.reason}</dd>
+          <dt>Owner</dt><dd>{p.owner}</dd>
+          {p.oee_pts ? <><dt>Impact</dt><dd>+{p.oee_pts} OEE points tomorrow</dd></> : null}
+          <dt>Raised by</dt><dd style={{ color: a?.color }}>{a?.name}</dd>
+          <dt>Creates</dt><dd>{p.sap ?? "—"}</dd>
+          <dt>Can sign</dt><dd>{(p.approvers ?? []).join(", ")}</dd>
+        </dl>
+      )}
+      {footer}
+    </article>
   );
 }

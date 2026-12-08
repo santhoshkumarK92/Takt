@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 import pandas as pd
 
 from ..store import records, store
@@ -62,19 +64,30 @@ def tool_life() -> dict:
         gaps = []
         for i in range(1, n):
             gaps.append(float(g[(g.k > fk[i - 1]) & (g.k <= fk[i])].actual_qty.sum()))
+        # one failure pattern per press, used everywhere (Tool Life, Morning Brief, Agent Council): fitted when the press has
+        # enough breaks, the plant default (Settings · weibull_beta) when it doesn't
+        b_m, beta_src = beta, "default"
+        if len([x for x in gaps if x > 0]) >= 4:
+            try:
+                from .foresee import _weibull_mle
+                b_fit, _ = _weibull_mle(np.array([x for x in gaps if x > 0]))
+                if 0.3 <= b_fit <= 6:
+                    b_m, beta_src = float(b_fit), "fitted"
+            except Exception:  # noqa: BLE001
+                pass
         prior = float(tools[tools.machine_no == m].nominal_life_strokes.mean() or 150000) if len(tools) else 150000.0
         learned = n >= 3
         mean_life = (sum(gaps) / len(gaps)) if len(gaps) >= 2 else (total / n if n else prior)
         # shrink towards prior when few events (Bayesian-style blend)
         w = min(1.0, n / 8)
         mean_life = w * mean_life + (1 - w) * prior
-        eta = mean_life / math.gamma(1 + 1 / beta)
+        eta = mean_life / math.gamma(1 + 1 / b_m)
         # strokes since the last break; with no break in the window, assume the punch was fresh at a regrind
         since = float(g[g.k > fk[-1]].actual_qty.sum()) if n else float(total % prior)
         run_h = float(g.run_min.sum()) / 60 or 1
         rate_h = total / run_h * (float(g.run_min.sum()) / float(g.shift_min.sum()) if g.shift_min.sum() else 0.7)
-        p24 = min(0.97, _cond_prob(since, rate_h * 24, eta, beta))
-        pshift = min(0.95, _cond_prob(since, rate_h * 8, eta, beta))
+        p24 = min(0.97, _cond_prob(since, rate_h * 24, eta, b_m))
+        pshift = min(0.95, _cond_prob(since, rate_h * 8, eta, b_m))
         remaining = max(0.0, mean_life - since)
         eta_h = remaining / rate_h if rate_h else None
         status = "critical" if pshift >= alert * 1.6 else "warning" if pshift >= alert else "ok"
@@ -86,14 +99,15 @@ def tool_life() -> dict:
         meta = machine_meta(m)
         out.append({
             **meta, "strokes_window": int(total), "failures": n, "failure_entries": len(raw), "learned": learned,
-            "mean_life_strokes": int(mean_life), "eta": int(eta), "beta": beta,
+            "mean_life_strokes": int(mean_life), "eta": int(eta), "beta": round(b_m, 2), "beta_source": beta_src,
+            "gaps": [round(x) for x in gaps],
             "strokes_since_last": int(since), "remaining_strokes": int(remaining),
             "life_used_pct": round(min(1.5, since / mean_life), 4) if mean_life else None,
             "rate_per_hour": round(rate_h), "eta_hours": round(eta_h, 1) if eta_h is not None else None,
             "prob_24h": round(p24, 4), "prob_next_shift": round(pshift, 4), "status": status,
             "suggested_shift": suggested, "failure_minutes": fail_min,
             "mean_break_min": round(fail_min / n, 1) if n else 60.0,
-            "curve": [{"strokes": int(x), "reliability": round(math.exp(-((x / eta) ** beta)), 4)}
+            "curve": [{"strokes": int(x), "reliability": round(math.exp(-((x / eta) ** b_m)), 4)}
                       for x in [eta * i / 20 for i in range(0, 41)]],
         })
     out.sort(key=lambda x: -x["prob_24h"])

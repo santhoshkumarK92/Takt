@@ -32,11 +32,21 @@ ACTION_TYPES: dict[str, dict] = {
                   "owner": "quality", "prefix": "FO"},
     "pr": {"label": "Coil purchase requisition", "approvers": ["stores", "planning"], "sap": "ME51N · purchase requisition",
            "owner": "stores", "prefix": "PR"},
-    "watch": {"label": "Monitor punch", "approvers": ["maintenance", "supervisor"], "sap": "—", "owner": "maintenance", "prefix": "WT"},
+    "watch": {"label": "Watch & alert", "approvers": ["maintenance", "supervisor", "quality", "planning", "stores"], "sap": "KERNEL alert rule",
+              "owner": "maintenance", "prefix": "WT"},
+    "transfer": {"label": "Best-practice transfer", "approvers": ["supervisor", "maintenance"], "sap": "Improvement task (Kaizen)",
+                 "owner": "supervisor", "prefix": "KZ"},
+    "spares": {"label": "Spares reservation", "approvers": ["maintenance", "stores"], "sap": "MB21 · reservation",
+               "owner": "stores", "prefix": "RV"},
+    "recipe": {"label": "Setup recipe revision", "approvers": ["quality"], "sap": "Recipe / SOP revision (QM)",
+               "owner": "quality", "prefix": "RC"},
+    "report": {"label": "Report / export", "approvers": ["supervisor", "maintenance", "quality", "planning", "stores", "admin"],
+               "sap": "PDF / Excel document", "owner": "plant_head", "prefix": "DOC"},
     "notify": {"label": "Owner notification", "approvers": [], "sap": "Teams / e-mail", "owner": "plant_head", "prefix": "NT"},
 }
 DEFAULT_POLICY = {"regrind": ("approve", 0), "pm": ("approve", 0), "move": ("approve", 0), "sunday": ("approve", 0),
-                  "first_off": ("auto", 50000), "pr": ("approve", 0), "watch": ("auto", 0), "notify": ("auto", 0)}
+                  "first_off": ("auto", 50000), "pr": ("approve", 0), "watch": ("auto", 0), "notify": ("auto", 0),
+                  "transfer": ("approve", 0), "spares": ("auto", 25000), "recipe": ("approve", 0), "report": ("auto", 0)}
 LEVELS = ["suggest", "approve", "auto"]
 ALL_APPROVERS = {"plant_head"}   # admin configures the system; it does not approve operational actions
 
@@ -185,6 +195,27 @@ def _payload(item: dict, plan_date: str) -> dict:
                               "Critical dimensions on CMM / Guardus", "Shear-zone % on fine-blanked edge",
                               "Quality sign-off before series release"],
                 "target_setting_scrap_pcs": item.get("target"), "reason": item.get("reason")}
+    if t == "transfer":
+        return {"type": "Best-practice transfer", "to_machine": m, "from_machine": item.get("peer"), "loss": item.get("loss"),
+                "steps": [f"30-minute visit: {item.get('to_short', 'this crew')} crew watches {item.get('peer_short', 'the best peer')} run the same step",
+                          "Write down what they do differently (sequence, tools ready, who does what)",
+                          f"Trial it on {item.get('to_short', 'this press')} for two weeks; KERNEL compares the loss rate before and after"],
+                "due": (d + dt.timedelta(days=14)).isoformat(), "reason": item.get("reason")}
+    if t == "spares":
+        return {"sap_tcode": "MB21", "movement_type": "201", "plant": "IN01 (Tumkur)", "items": item.get("items", []),
+                "cost_center": item.get("cost_center"), "requirement_date": d.isoformat(), "reason": item.get("reason")}
+    if t == "recipe":
+        return {"type": "Setup recipe revision", "machine": m, "part_no": item.get("part_no"), "new_values": item.get("values", {}),
+                "evidence": item.get("evidence"), "approver": "Quality Head", "reason": item.get("reason")}
+    if t == "watch":
+        return {"type": "Alert rule", "machine": m, "metric": item.get("metric", "OEE"), "condition": item.get("condition"),
+                "notify": item.get("notify", "owner"), "reason": item.get("reason")}
+    if t == "notify":
+        return {"type": "Message", "channel": "Microsoft Teams / e-mail", "to": item.get("to", "owner"),
+                "subject": item.get("action"), "body": item.get("message") or item.get("reason")}
+    if t == "report":
+        return {"type": "Document", "format": item.get("format"), "report": item.get("report"), "title": item.get("title"),
+                "reason": item.get("reason")}
     if t == "sunday":
         return {"type": "Shift roster request", "machine": m, "month": item.get("month"), "sundays": item.get("sundays", 1),
                 "crew": "1 setter + 2 operators per shift", "reason": item.get("reason")}

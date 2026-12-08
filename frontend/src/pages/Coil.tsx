@@ -1,100 +1,165 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { PageProps } from "../App";
-import { useApi } from "../lib/api";
+import { qs, useApi } from "../lib/api";
 import { dshort, inr, num, pct } from "../lib/format";
-import { Badge, Card, Kpi, Table } from "../components/ui";
+import { AiChip, Card, Loading, Table } from "../components/ui";
 import { Lines, Spark } from "../components/charts";
-import { AgentAction, ChapterIntro, CountUp, DetailDivider } from "../components/story-ui";
+import { AgentAction, ChapterIntro } from "../components/story-ui";
+import { HowCalc, MethodTag, Step } from "../components/method";
 import { Icon } from "../components/Icon";
 import Inventory from "./Inventory";
 import { MaterialPlan } from "../components/PlanBoard";
 
+/* Coil, told as one action list:
+     1 What to order, and how fast    one list: risk, order-by, quantity, presses and customers that would stop,
+                                      expedite vs wait in ₹ (the air-freight premium is editable), PR agent
+     2 2,000 futures for this coil    Monte Carlo fan
+     3 Can the supplier make it?      reliability + an AI expedite request
+     4 Money in the store             phantom demand and cash locked, with the one material that drives it
+     Details: material plan, coil ledger and open POs. */
+
+const d = (i: number) => ({ ["--d" as any]: `${i * 60}ms` }) as CSSProperties;
 const riskC = (p: number) => (p >= 0.5 ? "#E5566B" : p >= 0.2 ? "#F2A541" : "#22C3A6");
 
 export default function Coil(props: PageProps) {
-  const { data: d } = useApi<any>("/api/foresee/coil");
+  const { go, user } = props;
+  const { data: s, error, reload } = useApi<any>("/api/coil/story");
   const [sel, setSel] = useState<string | null>(null);
-  const mats: any[] = d?.materials ?? [];
-  const m = mats.find((x) => x.material_code === sel) ?? mats[0];
-  const canPr = ["plant_head", "stores", "planning"].includes(props.user.role);
+  const [air, setAir] = useState(85);
+  const [more, setMore] = useState(false);
+  if (error && !s) return <Card><p>Coil could not load. <button className="btn btn-sm" onClick={reload}>Try again</button></p></Card>;
+  if (!s) return <><ChapterIntro kicker="Chapter 3 · Foresee" /><Loading rows={3} h={200} /></>;
+  const all = [...s.actions, ...s.fine];
+  const m = all.find((x: any) => x.material_code === sel) ?? s.actions[0] ?? s.fine[0];
+  const canPr = ["plant_head", "admin", "stores", "planning"].includes(user.role);
   return (
     <>
-      <ChapterIntro kicker="Chapter 3 · Foresee — the right coil, on time" />
-      {!d && <div className="skeleton" style={{ height: 380 }} />}
-      {d && m && (
-        <>
-          <div className="grid g-4 stagger">
-            <Kpi label="Coils at risk (≥ 30%)" icon="alert" value={mats.filter((x) => x.arrival_prob >= 0.3).length} color="var(--crit)" delta={`of ${mats.length} · risk before a new order could arrive`} />
-            <Kpi label="Cash locked in excess coil" icon="coil" value={<CountUp value={d.cash_locked_inr} fmt={inr} />} color="var(--violet)" delta="Above safety + lead time + 30 days" />
-            <Kpi label="Stock value" icon="box" value={inr(d.stock_value_inr)} delta={`as of ${dshort(d.as_of)}`} />
-            <Kpi label="Simulated futures" icon="cpu" value={num(d.runs * mats.length)} delta={`${num(d.runs)} per coil`} />
-          </div>
-          <div className="grid g-main">
-            <Card title="2,000 futures for one coil" sub="Stock over the next 120 days · shaded = P10–P90 of all simulated futures" icon="trend" corners
-              right={<select className="select" style={{ width: 240 }} value={m.material_code} onChange={(e) => setSel(e.target.value)}>
-                {mats.map((x) => <option key={x.material_code} value={x.material_code}>{x.description} · {pct(x.arrival_prob, 0)}</option>)}
-              </select>}>
-              <div data-story="mc">
-                <div className="row" style={{ gap: 18, alignItems: "center", marginBottom: 8 }}>
-                  <div className="prob" style={{ ["--pc" as any]: riskC(m.arrival_prob) }}>
-                    <div className="prob-v mono"><CountUp value={m.arrival_prob * 100} fmt={(v) => `${Math.round(v)}%`} /></div>
-                    <div className="muted" style={{ fontSize: 10.5, lineHeight: 1.2 }}>stock-out before a<br />new order arrives</div>
-                  </div>
-                  <div className="grow" style={{ fontSize: 13.5, lineHeight: 1.55 }}>
-                    {m.text}
-                    <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-                      Supplier <b>{m.supplier}</b> ({m.origin}) · promised {m.lead_days} d, P90 actual {m.lead_p90} d
-                      {m.deterministic_stockout ? <> · a simple spreadsheet says {dshort(m.deterministic_stockout)}</> : null}
-                    </div>
-                  </div>
+      <ChapterIntro kicker="Chapter 3 · Foresee — the right coil, on time, without tying up cash" />
+
+      <Card className="sf-hero" title={<Step n={1} tags={["simulation", "agent"]}>What to order, and how fast</Step>} right={<HowCalc card="coil" go={go} />}>
+        <p className="ls-head">{s.headline}</p>
+        <div className="cl-air">
+          <span>Air-freight premium</span>
+          <input className="input" type="number" min={0} step={5} value={air} onChange={(e) => setAir(Math.max(0, Number(e.target.value)))} />
+          <span className="muted">₹ per kg — change it to your latest quote; the expedite-or-wait call updates.</span>
+        </div>
+        <div className="cl-list">
+          {s.actions.map((r: any, i: number) => {
+            const exp = r.bridge_kg * air;
+            const better = r.short_days > 0 ? (exp < r.wait_inr ? "expedite" : "wait") : null;
+            return (
+              <div key={r.material_code} className={`cl-row ${m?.material_code === r.material_code ? "on" : ""}`} style={d(i)} onClick={() => setSel(r.material_code)}>
+                <span className="cl-risk mono" style={{ color: riskC(r.arrival_risk) }}>{pct(r.arrival_risk, 0)}</span>
+                <div className="cl-n">
+                  <b>{r.description}</b>
+                  <small>{r.supplier} · {num(r.days_cover, 0)} days of stock · likely out {dshort(r.stockout)}</small>
+                  <small>Stops {r.presses.slice(0, 3).join(", ")}{r.presses.length > 3 ? ` +${r.presses.length - 3}` : ""} · for {r.customers.join(", ")}</small>
                 </div>
-                <Lines data={m.fan.map((f: any) => ({ date: f.date, p10: Math.max(0, f.p10), p50: Math.max(0, f.p50), p90: Math.max(0, f.p90), safety: m.safety_kg }))} yMin={0} x="date" xfmt={dshort} height={240} band={{ lo: "p10", hi: "p90", color: riskC(m.arrival_prob) }}
-                  series={[{ key: "p50", label: "Median stock", color: "#3080C3" }, { key: "safety", label: "Safety stock", color: "#E5566B", dashed: true }]} fmt={(v) => `${Math.round(v / 1000)} t`} />
-                <div className="row between wrap" style={{ gap: 10, marginTop: 10 }}>
-                  <div style={{ fontSize: 13 }}>
-                    {m.expedite ? <><Badge kind="crit">Expedite</Badge> Order-by date passed on <b>{dshort(m.risk_order_by)}</b> — order <b className="mono">{num(m.suggest_qty_kg / 1000, 1)} t</b> now and expedite.</>
-                      : m.risk_order_by ? <>Order <b className="mono">{num(m.suggest_qty_kg / 1000, 1)} t</b> by <b>{dshort(m.risk_order_by)}</b> to stay above 95% service.</>
-                      : <><Icon name="check" size={13} /> No order needed in the horizon.</>}
-                    {m.excess_inr > 0 && <span className="muted"> · {inr(m.excess_inr)} locked in excess</span>}
-                  </div>
-                  {m.suggest_qty_kg > 0 && (canPr
-                    ? <AgentAction key={m.material_code} label="Draft purchase requisition (ME51N)" icon="box" action={{
-                        action_type: "pr", material_code: m.material_code, material_desc: m.description, qty_kg: m.suggest_qty_kg, need_by: m.risk_order_by,
-                        supplier: m.supplier, price: m.price, short: m.description, action: `PR ${num(m.suggest_qty_kg / 1000, 1)} t ${m.description}`,
-                        reason: `${pct(m.arrival_prob, 0)} risk of stock-out before arrival (Monte Carlo)${m.expedite ? " — expedite" : ""}`, value_inr: Math.round(m.suggest_qty_kg * m.price) }} />
-                    : <span className="muted" style={{ fontSize: 12 }}><Icon name="lock" size={12} /> Stores or planning raise PRs.</span>)}
+                <div className="cl-o">
+                  <span className={r.expedite ? "crit" : ""}>{r.expedite ? `Order-by passed (${dshort(r.order_by)})` : `Order by ${dshort(r.order_by)}`}</span>
+                  <b className="mono">{num(r.qty_kg / 1000, 1)} t · {inr(r.value_inr)}</b>
+                </div>
+                <div className="cl-x">
+                  {better ? (
+                    <>
+                      <span className={`cl-call ${better}`}>{better === "expedite" ? "Expedite" : "Wait"}</span>
+                      <small>{r.short_days} days short · air {inr(exp)} vs waiting {inr(r.wait_inr)}</small>
+                    </>
+                  ) : <small className="muted">Arrives in time if ordered by the date</small>}
+                </div>
+                <div onClick={(e) => e.stopPropagation()}>
+                  {canPr ? <AgentAction key={r.material_code} label="Draft PR (ME51N)" icon="box" action={{
+                    action_type: "pr", key: `coil:pr:${r.material_code}`, material_code: r.material_code, material_desc: r.description, qty_kg: r.qty_kg,
+                    need_by: r.order_by, supplier: r.supplier, price: r.price, short: r.description, action: `PR ${num(r.qty_kg / 1000, 1)} t ${r.description}`,
+                    reason: `${pct(r.arrival_risk, 0)} chance of running out before a normal order arrives${better === "expedite" ? " — expedite" : ""}`, value_inr: r.value_inr }} />
+                    : <span className="muted" style={{ fontSize: 11.5 }}>Stores raises PRs</span>}
                 </div>
               </div>
-            </Card>
-            <Card title="Every coil, ranked by risk" icon="coil">
-              <div className="col" style={{ gap: 6, maxHeight: 470, overflow: "auto" }}>
-                {mats.map((x) => (
-                  <button key={x.material_code} className={`risk-row ${x.material_code === m.material_code ? "on" : ""}`} onClick={() => setSel(x.material_code)}>
-                    <span className="risk-p mono" style={{ color: riskC(x.arrival_prob) }}>{pct(x.arrival_prob, 0)}</span>
-                    <div className="grow" style={{ textAlign: "left" }}><div style={{ fontSize: 12.5, fontWeight: 600 }}>{x.description}</div><div className="muted" style={{ fontSize: 11 }}>{x.supplier} · {x.origin} · {pct(x.stockout_prob, 0)} in {d.horizon_days} d</div></div>
-                    {x.expedite && <Badge kind="crit">Expedite</Badge>}
-                    {x.excess_inr > 0 && <Badge kind="violet">{inr(x.excess_inr)}</Badge>}
-                  </button>
-                ))}
-              </div>
-            </Card>
-          </div>
-          <Card title="Supplier reliability" sub="Promised vs actual lead time over the last 24 deliveries" icon="factory">
-            <Table rows={d.suppliers} max={300} cols={[
-              { k: "name", l: "Supplier", r: (r) => <b>{r.name}</b> }, { k: "country", l: "Country" },
-              { k: "promised_days", l: "Promised", num: true, r: (r) => `${r.promised_days} d` },
-              { k: "actual_mean", l: "Actual avg / P90", num: true, r: (r) => <span className="mono">{num(r.actual_mean, 1)} / {num(r.actual_p90, 1)} d</span> },
-              { k: "on_time_pct", l: "On time", num: true, r: (r) => <span className={r.on_time_pct < 85 ? "crit" : ""}>{r.on_time_pct}%</span> },
-              { k: "late_mean_days", l: "Avg delay when late", num: true, r: (r) => `${num(r.late_mean_days, 1)} d` },
-              { k: "history", l: "Last 24 lead times", r: (r) => <Spark values={r.history} w={140} h={26} color="#8B7CF6" /> },
-            ]} />
-            <div className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>{d.method}</div>
-          </Card>
-        </>
+            );
+          })}
+        </div>
+      </Card>
+
+      {m && (
+        <Card title={<Step n={2} tags={["simulation"]}>{s.runs.toLocaleString("en-IN")} futures for {m.description}</Step>}
+          sub="Stock over the next 120 days. Shaded = where 8 in 10 simulated futures land. Each future has its own demand and its own supplier delay."
+          right={<select className="select" style={{ width: 260 }} value={m.material_code} onChange={(e) => setSel(e.target.value)}>
+            {all.map((x: any) => <option key={x.material_code} value={x.material_code}>{x.description}</option>)}
+          </select>}>
+          <Lines data={(m.fan ?? []).map((f: any) => ({ date: f.date, p10: Math.max(0, f.p10), p50: Math.max(0, f.p50), p90: Math.max(0, f.p90) }))} yMin={0} x="date" xfmt={dshort}
+            height={240} band={{ lo: "p10", hi: "p90", color: riskC(m.arrival_risk) }} series={[{ key: "p50", label: "Likely stock", color: "#3080C3" }]} fmt={(v) => `${Math.round(v / 1000)} t`} />
+          <p className="sf-hero-how">{m.text}</p>
+        </Card>
       )}
-      <MaterialPlan canPr={canPr} />
-      <DetailDivider>Coil ledger · stock, cover and open POs</DetailDivider>
-      <Inventory {...props} />
+
+      <Card title={<Step n={3} tags={["analytics", "ai"]}>Can the supplier make it?</Step>} sub="Promised vs actual lead time over the last 24 deliveries.">
+        <Suppliers rows={s.suppliers} m={m} />
+      </Card>
+
+      <Card title={<Step n={4} tags={["analytics"]}>Money in the store</Step>} right={<HowCalc card="cash" go={go} />}>
+        <div className="cl-money">
+          {s.phantom && (
+            <div>
+              <div className="ls-k">Steel we don't need to buy</div>
+              <b className="mono">{num(s.phantom.kg / 1000, 0)} t · {inr(s.phantom.inr)}</b>
+              <p>The plan would buy this for schedule volume that customers' track record says won't be called off. Correcting schedules by the Truth Index removes it.</p>
+            </div>
+          )}
+          <div>
+            <div className="ls-k">Stock beyond need</div>
+            <b className="mono">{inr(s.cash_locked_inr)}</b>
+            <p>of {inr(s.stock_value_inr)} in stock is more than safety stock + lead time + 30 days.</p>
+          </div>
+          {s.top_excess && (
+            <div className="cl-top">
+              <div className="ls-k">One material drives it</div>
+              <b>{s.top_excess.description}</b>
+              <p><b className="mono">{inr(s.top_excess.excess_inr)}</b> — {pct(s.top_excess.excess_inr / Math.max(1, s.cash_locked_inr), 0)} of the cash locked. Stop calling it off, or use it on another part before buying anything new.</p>
+            </div>
+          )}
+        </div>
+      </Card>
+
+      <div className="ls-details">
+        <button className="btn btn-sm" onClick={() => setMore(!more)}><Icon name={more ? "x" : "layers"} size={13} /> {more ? "Hide the details" : "Material plan, coil ledger and open POs"}</button>
+        <span className="muted" style={{ fontSize: 12 }}>Stock as of {dshort(s.as_of)}</span>
+      </div>
+      {more && <><MaterialPlan canPr={canPr} /><Inventory {...props} /></>}
     </>
+  );
+}
+
+function Suppliers({ rows, m }: { rows: any[]; m: any }) {
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <div className="cl-sup">
+      <Table rows={rows} max={300} cols={[
+        { k: "name", l: "Supplier", r: (r: any) => <b>{r.name}</b> }, { k: "country", l: "Country" },
+        { k: "promised_days", l: "Promised", num: true, r: (r: any) => `${r.promised_days} d` },
+        { k: "actual_p90", l: "Really (8 in 10 within)", num: true, r: (r: any) => <span className={r.actual_p90 > r.promised_days + 3 ? "watch" : ""}>{num(r.actual_p90, 0)} d</span> },
+        { k: "otif_pct", l: "On time, in full", num: true, r: (r: any) => `${num(r.otif_pct, 0)}%` },
+        { k: "history", l: "Last 24 lead times", r: (r: any) => <Spark values={r.history} w={140} h={26} color="#8B7CF6" /> },
+      ]} />
+      {m?.expedite && (
+        <div className="cl-exp">
+          {note !== m.material_code
+            ? <button className="btn btn-sm" onClick={() => setNote(m.material_code)}><Icon name="mail" size={13} /> Draft an expedite request to {m.supplier} <MethodTag m="ai" /></button>
+            : <ExpediteNote code={m.material_code} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ExpediteNote({ code }: { code: string }) {
+  const { data: n } = useApi<any>(`/api/coil/expedite-note${qs({ material: code })}`);
+  const [copied, setCopied] = useState(false);
+  if (!n) return <Loading h={120} />;
+  return (
+    <div className="dm-note">
+      <div className="row between"><b style={{ fontSize: 12.5 }}>{n.subject}</b><AiChip mode={n.mode} /></div>
+      <pre>{n.text}</pre>
+      <button className="btn btn-sm" onClick={() => { navigator.clipboard?.writeText(`${n.subject}\n\n${n.text}`); setCopied(true); }}><Icon name="copy" size={12} /> {copied ? "Copied" : "Copy"}</button>
+    </div>
   );
 }

@@ -14,7 +14,8 @@ from pydantic import BaseModel
 from ..analytics import agentask, execbrief, planboard, wins as wins_mod
 from ..analytics import ask as ask_mod
 from ..analytics import council as council_mod
-from ..analytics import diagnose, foresee, plant, planning, prove, pulse, quality, tools, voice, why
+from ..analytics import diagnose, foresee, plant, planning, prove, pulse, quality, shopfloor, tools, voice, why
+from ..analytics import foresight, lossstory, maint, qstory, reports
 from .. import actions as act
 from ..auth import audit, current_user, require, role_for_credentials, sign, user_payload
 from ..config import settings
@@ -201,7 +202,8 @@ class AskIn(BaseModel):
 def ask(body: AskIn, user=Depends(require("ask"))):
     prop = agentask.propose(body.question, user)
     if prop is not None:
-        audit(user, "ask:draft-action", {"q": body.question, "type": (prop.get("proposal") or {}).get("action_type")})
+        audit(user, "ask:document" if prop.get("route") == "document" else "ask:draft-action",
+              {"q": body.question, "type": (prop.get("proposal") or {}).get("action_type") or (prop.get("document") or {}).get("kind")})
         return prop
     out = ask_mod.ask(body.question, [h.model_dump() for h in body.history or []][-4:])
     nxt = agentask.next_action(out, body.question)
@@ -354,6 +356,19 @@ def pulse_replay(user=Depends(require("oee"))):
     return pulse.replay() | {"speed": pulse.speed_loss(), "thread": pulse.thread()}
 
 
+@router.get("/shopfloor/story")
+def shopfloor_story(user=Depends(require("oee"))):
+    """Shop Floor told as a business story: hidden factory, waterfall, floor map, speed stories, own best."""
+    return shopfloor.story()
+
+
+@router.get("/shopfloor/shift-story")
+def shopfloor_shift_story(machine: str | None = None, date: str | None = None, shift: str | None = None,
+                          user=Depends(require("oee"))):
+    """AI: what happened in one shift (one press, or the whole plant), from that shift's loss entries."""
+    return shopfloor.shift_story(machine or None, date or None, shift or None)
+
+
 @router.get("/diagnose/why")
 def diagnose_why(machine: str | None = None, date: str | None = None, user=Depends(require("losses"))):
     return diagnose.why_tree(machine or None, date or None)
@@ -466,14 +481,15 @@ def voice_nudges(user=Depends(require("voice"))):
 
 @router.get("/impact")
 def impact(user=Depends(require("impact"))):
-    return prove.impact()
+    """Impact Ledger: opportunity (nested, a month) → committed actions → proven; demo verdicts clearly labelled."""
+    return prove.impact(user["role"])
 
 
 @router.get("/trust")
 def trust(user=Depends(require("trust"))):
     t = prove.trust()
     from ..db import query_df
-    t["audit"] = records(query_df(f"SELECT ts, user_email, role_code, action, detail FROM {S}.audit_log ORDER BY ts DESC LIMIT 60"))
+    t["audit"] = prove.audit_rows(query_df(f"SELECT ts, user_email, role_code, action, detail FROM {S}.audit_log ORDER BY ts DESC LIMIT 300"))
     t["can_edit"] = user["role"] == "admin" or user.get("actor") == "admin"
     return t
 
@@ -565,3 +581,125 @@ def admin_refresh(user=Depends(require("trust"))):
     store.invalidate()
     store.data()
     return {"ok": True, "version": store.version}
+
+
+# ============================================================================ chapter stories (Loss Analysis → Trust Center)
+class FixIdeaIn(BaseModel):
+    code: str
+    machine: str | None = None
+
+
+@router.get("/losses/story")
+def losses_story(user=Depends(require("losses"))):
+    """Loss Analysis as a story: bridge to Shop Floor, fix list ranked by recoverable ₹/month, matrix, chains, planned stops."""
+    return lossstory.story()
+
+
+@router.post("/losses/fix-idea")
+def losses_fix_idea(body: FixIdeaIn, user=Depends(require("losses"))):
+    """AI: 'What would fix this?' — the twin to learn from, the knock-on loss and past fixes, worded by GPT-4.1."""
+    return lossstory.fix_idea(body.code, body.machine or None)
+
+
+@router.get("/breakdowns/story")
+def breakdowns_story(user=Depends(require("breakdowns"))):
+    """Breakdowns as a story: cost on the production machines, repeat offenders, Fix Library with durability, who fails next."""
+    return maint.story()
+
+
+class PreflightIn(BaseModel):
+    machine: str
+    part: str
+    params: dict
+
+
+@router.get("/quality/story")
+def quality_story(user=Depends(require("scrap"))):
+    """Scrap & Quality as a story: consistency, groups, setting drivers, setters (coaching roles only), model accuracy."""
+    return qstory.story(user["role"])
+
+
+@router.get("/quality/recipe2")
+def quality_recipe2(machine: str, part: str, user=Depends(require("scrap"))):
+    """One press + part: best recipe and the last setup, flagged only where it left the best range."""
+    return qstory.recipe(machine, part, user["role"])
+
+
+@router.post("/quality/preflight")
+def quality_preflight(body: PreflightIn, user=Depends(require("scrap"))):
+    """ML: predicted setting scrap for planned settings, before the setup starts."""
+    return qstory.preflight(body.machine, body.part, body.params)
+
+
+@router.get("/tools/board")
+def tools_board(user=Depends(require("tools"))):
+    """Tool Life as one decision board for the next 24 hours: regrind / fix the cause / leave it."""
+    return foresight.tools_board()
+
+
+@router.get("/demand/story")
+def demand_story(user=Depends(require("forecast"))):
+    """Demand as one pipeline per customer: forecast → what the schedule says → what the track record says (Truth Index)."""
+    return foresight.demand_story()
+
+
+@router.get("/demand/buyer-note")
+def demand_buyer_note(customer: str, user=Depends(require("forecast"))):
+    """AI: a draft email asking the customer's buyer to confirm firm quantities."""
+    return foresight.buyer_note(customer)
+
+
+@router.get("/coil/story")
+def coil_story(user=Depends(require("inventory"))):
+    """Coil as one action list: risk, order-by, quantity, presses and customers at stake, expedite vs wait."""
+    return foresight.coil_story()
+
+
+@router.get("/coil/expedite-note")
+def coil_expedite_note(material: str, user=Depends(require("inventory"))):
+    """AI: a draft expedite request to the supplier."""
+    return foresight.expedite_note(material)
+
+
+# ---------------------------------------------------------------------------- Ask KERNEL: library + documents
+class ExportIn(BaseModel):
+    answer: dict
+    question: str = ""
+    format: str = "pdf"
+
+
+@router.get("/ask/library")
+def ask_library(user=Depends(require("ask"))):
+    """The prompt library, written from live data: Ask · Act · Documents · For my role."""
+    return agentask.library(user)
+
+
+@router.post("/ask/export")
+def ask_export(body: ExportIn, user=Depends(require("ask"))):
+    """Any Ask KERNEL answer as a PDF or Excel file (logged as a document action)."""
+    fmt = "xlsx" if body.format.lower() in ("xlsx", "excel") else "pdf"
+    doc = reports.build_answer(body.answer, body.question, fmt)
+    pdate = (store.window[1] + dt.timedelta(days=1)).isoformat()
+    rec = act.execute({"action_type": "report", "key": f"doc:{doc['id']}", "short": doc["title"], "format": fmt.upper(), "report": "answer",
+                       "title": doc["title"], "action": f"Answer export · {fmt.upper()}", "reason": body.question[:200], "value_inr": 0},
+                      pdate, user, mode="auto")
+    audit(user, "ask:export", {"format": fmt, "doc_no": rec.get("doc_no")})
+    return {"ok": True, "document": {**doc, "doc_no": rec.get("doc_no")}}
+
+
+@router.get("/reports/file/{fid}")
+def report_file(fid: str, user=Depends(require("ask"))):
+    """Download a generated document (once built, kept for this server session)."""
+    from fastapi.responses import FileResponse
+    meta = reports.file_of(fid)
+    if not meta:
+        raise HTTPException(404, "This document has expired — ask KERNEL to make it again.")
+    media = "application/pdf" if meta["format"] == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return FileResponse(meta["path"], media_type=media, filename=meta["filename"])
+
+
+@router.get("/trust/cards")
+def trust_cards(user=Depends(current_user)):
+    """Plain-language method cards — behind every 'How it's calculated' link, for every role."""
+    return {"cards": prove.cards()}
+

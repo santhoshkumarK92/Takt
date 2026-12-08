@@ -18,6 +18,12 @@ from .tools import SHIFT_ORDER, tool_life
 REGRIND_MIN = 90
 
 
+def _inr(v: float) -> str:
+    """Same money format as the app: ₹ 6.5 K · ₹ 4.2 L · ₹ 1.9 Cr."""
+    a = abs(v)
+    return f"₹{v/1e7:.2f} Cr" if a >= 1e7 else f"₹{v/1e5:.1f} L" if a >= 1e5 else f"₹{v/1e3:.1f} K" if a >= 1e3 else f"₹{v:,.0f}"
+
+
 def _rng(key: str) -> np.random.Generator:
     return np.random.default_rng(int(hashlib.md5(key.encode()).hexdigest()[:8], 16))
 
@@ -60,10 +66,9 @@ def reliability() -> dict:
             continue
         g["k"] = g.prod_date.map(lambda d: d.toordinal()) * 3 + g.shift_code.map(SHIFT_ORDER)
         g = g.sort_values("k")
-        f = fails[fails.machine_no == m]
-        fk = sorted(set((f.prod_date.map(lambda d: d.toordinal()) * 3 + f.shift_code.map(SHIFT_ORDER)).tolist()))
-        gaps = [float(g[(g.k > a) & (g.k <= b)].actual_qty.sum()) for a, b in zip(fk, fk[1:])]
-        gaps = np.array([x for x in gaps if x > 0])
+        # the same break episodes and strokes-between-breaks as the tool-life model, so both show one β per press
+        gaps = np.array([x for x in (t.get("gaps") or []) if x > 0], dtype=float)
+        fk = list(range(int(t.get("failures") or 0)))
         vpm = store.value_per_min.get(m, 30.0)
         price = store.avg_price.get(m, 20.0)
         q03 = le[(le.machine_no == m) & (le.norm_code == "Q03")].loss_value
@@ -463,7 +468,7 @@ def optimise(cap: dict, max_oee_gain_pts: float = 5.0) -> dict:
     return {"ok": bool(res.success), "gaps": [{**g, "deficit_h": round(g["deficit_h"], 1)} for g in gaps], "plan": plan,
             "total_cost_inr": round(total), "unmet_h": round(unmet, 1), "mix_h": {k: round(v, 1) for k, v in mix.items()},
             "text": (f"Closes {deficit:,.0f} h of overload across {len(gaps)} machine-month{'s' if len(gaps) != 1 else ''} for "
-                     f"₹{total/1e5:.1f} L" + (f"; {unmet:,.0f} h cannot be covered" if unmet > 0.5 else ", nothing left unmet") + "."),
+                     + _inr(total) + (f"; {unmet:,.0f} h cannot be covered" if unmet > 0.5 else ", nothing left unmet") + "."),
             "method": "Linear programme (SciPy HiGHS): minimise lever cost so every machine-month gap above 95 % load is closed; "
                       "alternate-press spare hours are shared; OEE recovery ≤ +5 pts; ≤ 4 Sundays a month."}
 

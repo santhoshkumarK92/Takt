@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import { useApi } from "../lib/api";
 import { compact, dshort, inr, mshort, num, pct } from "../lib/format";
 import { Badge, Card, Kpi, Seg } from "./ui";
-import { AgentAction, Mock } from "./story-ui";
+import { AgentAction } from "./story-ui";
 import { Icon } from "./Icon";
 
 const hhmm = (m: number) => {
@@ -18,11 +18,10 @@ export function PressSchedule() {
   const H = s?.horizon_min ?? 10080;
   const k = s?.kpis;
   return (
-    <Card title="Press schedule · next 7 days, shift by shift" icon="calendar" corners
+    <Card title="This week · press schedule, shift by shift" icon="calendar" corners
       sub="Which part runs on which press, in which shift · finite capacity at each press's own OEE"
       right={<div className="row" style={{ gap: 8 }}>
         <Seg value={mode} onChange={(v) => setMode(v)} options={[{ v: "kernel", l: "KERNEL sequence" }, { v: "naive", l: "Every part, every day" }]} />
-        <Mock label="Demand: mock SAP" />
       </div>}>
       <div data-story="schedule">
         {!s && <div className="skeleton" style={{ height: 420 }} />}
@@ -93,7 +92,6 @@ export function MaterialPlan({ canPr }: { canPr: boolean }) {
       sub="Schedules × kg per piece → kg of coil per month → minus stock and open POs → orders, in whole coils, with release dates"
       right={<div className="row" style={{ gap: 8 }}>
         <Seg value={corr} onChange={(v) => setCorr(v)} options={[{ v: "on", l: "Corrected by Truth Index" }, { v: "off", l: "Schedules as sent" }]} />
-        <Mock label="Schedules, BOM, stock & POs: mock SAP" />
       </div>}>
       <div data-story="mrp">
         {!d && <div className="skeleton" style={{ height: 360 }} />}

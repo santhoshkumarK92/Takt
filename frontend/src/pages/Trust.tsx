@@ -1,105 +1,141 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PageProps } from "../App";
 import { post, put, useApi } from "../lib/api";
-import { currency, inr, num } from "../lib/format";
-import { Badge, Card, PageState, Seg, Table } from "../components/ui";
-import { ChapterIntro, DetailDivider } from "../components/story-ui";
+import { num } from "../lib/format";
+import { AiChip, Card, Loading, Seg } from "../components/ui";
+import { ChapterIntro } from "../components/story-ui";
+import { MethodTag, Step } from "../components/method";
 import { Icon } from "../components/Icon";
 import Admin from "./Admin";
 
-const ROLE: Record<string, string> = { maintenance: "Maintenance", supervisor: "Supervisor", planning: "Planning", quality: "Quality", stores: "Stores", plant_head: "Plant Head", admin: "Admin" };
+/* Trust Center, for business readers:
+     1 Who may do what           every agent action in one plain sentence; admin changes the level here
+     2 How each number is made   one plain card per method (the same cards open from every "How it's calculated" link)
+     3 Is the data good enough?  traffic lights with what each gap affects and how to close it
+     4 What happened             readable audit trail, filter + CSV
+     5 The AI, in plain words    what it does, what it never does, and what happens without it
+   Administration (users, assumptions, currency) sits below for Admin only. */
+
+const KIND = [{ v: "all", l: "All" }, { v: "action", l: "Actions" }, { v: "question", l: "Questions" }, { v: "setting", l: "Settings" }, { v: "sign-in", l: "Sign-ins" }];
 
 export default function Trust(props: PageProps) {
-  const { data: d, loading, error, reload } = useApi<any>("/api/trust");
-  const [rate, setRate] = useState(String(currency.rate));
+  const { params, user } = props;
+  const { data: d, error, reload } = useApi<any>("/api/trust");
   const [busy, setBusy] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(params.card ?? null);
+  const [kind, setKind] = useState("all");
+  useEffect(() => {
+    if (params.card) { setOpen(params.card); setTimeout(() => document.getElementById(`card-${params.card}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 300); }
+  }, [params.card, d]);
+  const audit = useMemo(() => (d?.audit ?? []).filter((a: any) => kind === "all" || a.kind === kind), [d, kind]);
+  if (error && !d) return <Card><p>The Trust Center could not load. <button className="btn btn-sm" onClick={reload}>Try again</button></p></Card>;
+  if (!d) return <><ChapterIntro kicker="Chapter 5 · Prove" /><Loading rows={3} h={200} /></>;
   const setPolicy = async (t: string, level: string, limit: number) => {
     setBusy(t);
     try { await put(`/api/trust/policy/${t}`, { level, limit_inr: limit }); reload(); } catch (e: any) { alert(e.message); }
     setBusy(null);
   };
   const resetDemo = async () => {
-    if (!window.confirm("Clear tomorrow's approved agent actions and council decisions so the Agent Council demo can be run again?")) return;
-    try { await post("/api/agents/reset", {}); alert("Demo reset — the Agent Council is fresh again."); reload(); } catch (e: any) { alert(e.message); }
+    if (!window.confirm("Clear tomorrow's approved agent actions and council decisions so the demo can be run again?")) return;
+    try { await post("/api/agents/reset", {}); reload(); } catch (e: any) { alert(e.message); }
   };
-  const isAdmin = props.user.role === "admin";
+  const csv = () => {
+    const rows = [["When", "Who", "Email", "What"], ...audit.map((a: any) => [a.ts, a.who, a.email, a.sentence])];
+    const blob = new Blob([rows.map((r) => r.map((c: string) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "KERNEL audit trail.csv"; a.click();
+  };
+  const lights = { green: 0, amber: 0, red: 0 } as Record<string, number>;
+  d.health.forEach((h: any) => (lights[h.status] += 1));
   return (
-    <PageState loading={loading && !d} error={error} retry={reload}>
-      {d && (
-        <>
-          <ChapterIntro kicker="Chapter 5 · Prove — why you can trust it" />
-          <div data-story="trust">
-            <Card title="Agent autonomy" sub="Suggest → needs approval → auto within a ₹ limit · per action type" icon="agents"
-              right={d.can_edit ? null : <span className="muted" style={{ fontSize: 11.5 }}><Icon name="lock" size={11} /> Admin edits</span>}>
-              <div className="col" style={{ gap: 8 }}>
-                {d.policies.map((p: any) => (
-                  <div key={p.action_type} className="pol">
-                    <div className="grow">
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>{p.label}</div>
-                      <div className="muted" style={{ fontSize: 11 }}>{p.sap} · {(p.approvers ?? []).map((r: string) => ROLE[r] ?? r).join(", ") || "—"}</div>
-                    </div>
-                    {d.can_edit ? (
-                      <>
-                        <Seg value={p.level} options={d.levels.map((l: string) => ({ v: l, l: l[0].toUpperCase() + l.slice(1) }))} onChange={(v) => setPolicy(p.action_type, v, p.limit_inr)} />
-                        {p.level === "auto" && (
-                          <input className="input mono" style={{ width: 100 }} defaultValue={p.limit_inr} title="Auto-execute only below this value (₹, 0 = no limit)"
-                            onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== p.limit_inr) setPolicy(p.action_type, "auto", v); }} />
-                        )}
-                      </>
-                    ) : <Badge kind={p.level === "auto" ? "good" : p.level === "approve" ? "info" : "muted"}>{p.level}{p.level === "auto" && p.limit_inr ? ` < ${inr(p.limit_inr)}` : ""}</Badge>}
-                    {busy === p.action_type && <span className="muted" style={{ fontSize: 11 }}>saving…</span>}
-                  </div>
-                ))}
-                {d.can_edit && (
-                  <button className="btn btn-sm" style={{ alignSelf: "flex-start", marginTop: 4 }} onClick={resetDemo}><Icon name="refresh" size={13} /> Reset demo actions</button>
-                )}
-              </div>
-            </Card>
-</div>
-          <Card title="Model cards" sub="What each model does, what data it uses, how it is validated and where it stops" icon="cpu">
-            <div className="grid g-2">
-              {d.models.map((m: any) => (
-                <div key={m.name} className="mcard">
-                  <div className="row between"><b>{m.name}</b><Badge kind="muted">{m.chapter}</Badge></div>
-                  <dl>
-                    <dt>Method</dt><dd>{m.method}</dd>
-                    <dt>Data</dt><dd>{m.data}</dd>
-                    <dt>Validation</dt><dd>{m.validation}</dd>
-                    <dt>Limits</dt><dd>{m.limits}</dd>
-                  </dl>
+    <>
+      <ChapterIntro kicker="Chapter 5 · Prove — why you can trust what KERNEL says and does" />
+
+      <Card title={<Step n={1} tags={["rules"]}>Who may do what</Step>}
+        sub="Agents draft; people approve. Only the actions below set to “runs on its own” skip a person, and only within their ₹ limit."
+        right={d.can_edit ? <button className="btn btn-sm" onClick={resetDemo}><Icon name="refresh" size={12} /> Reset demo actions</button> : <span className="muted" style={{ fontSize: 11.5 }}><Icon name="lock" size={11} /> Admin changes these</span>}>
+        <div className="tr-rules">
+          {d.rules.map((r: any) => (
+            <div key={r.action_type} className={`tr-rule l-${r.level}`}>
+              <span className={`tr-lvl l-${r.level}`}>{r.level === "auto" ? "Runs on its own" : r.level === "approve" ? "Needs approval" : "Suggest only"}</span>
+              <p>{r.sentence}</p>
+              {d.can_edit && (
+                <div className="row" style={{ gap: 8 }}>
+                  <Seg value={r.level} options={d.levels.map((l: string) => ({ v: l, l: l === "auto" ? "Auto" : l === "approve" ? "Approve" : "Suggest" }))} onChange={(v) => setPolicy(r.action_type, v, r.limit_inr)} />
+                  {r.level === "auto" && <input className="input mono" style={{ width: 110 }} defaultValue={r.limit_inr} title="Runs on its own only below this ₹ value (0 = no limit)"
+                    onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== r.limit_inr) setPolicy(r.action_type, "auto", v); }} />}
+                  {busy === r.action_type && <span className="muted" style={{ fontSize: 11 }}>saving…</span>}
                 </div>
-              ))}
+              )}
             </div>
-          </Card>
-          <div className="grid g-main">
-            <Card title="Guardrails" icon="shield" right={<Badge kind={d.llm ? "good" : "muted"} dot>{d.llm ? "Azure OpenAI GPT-4.1 on" : "LLM off — engine only"}</Badge>}>
-              <ul className="brief-points" style={{ margin: 0 }}>
-                {d.guardrails.map((g: string, i: number) => <li key={i}><span className="brief-ic t-good"><Icon name="shield" size={13} /></span><span>{g}</span></li>)}
-              </ul>
-            </Card>
-            <Card title="Display currency" sub="For the German team — every ₹ figure converts" icon="settings">
-              <div className="col" style={{ gap: 10 }}>
-                <Seg value={currency.code} options={[{ v: "INR", l: "₹ INR" }, { v: "EUR", l: "€ EUR" }]} onChange={(v) => currency.set(v as "INR" | "EUR")} />
-                <label className="fld">₹ per €
-                  <div className="row" style={{ gap: 8 }}>
-                    <input className="input mono" style={{ width: 110 }} value={rate} onChange={(e) => setRate(e.target.value)} />
-                    <button className="btn btn-sm" onClick={() => currency.setRate(Number(rate) || 95)}>Apply</button>
-                  </div>
-                </label>
-                <div className="muted" style={{ fontSize: 11.5 }}>Example: ₹10 L = {currency.code === "EUR" ? inr(1_000_000) : `€${num(1_000_000 / currency.rate / 1000, 1)} k`}</div>
-              </div>
-            </Card>
-          </div>
-          <Card title="Audit trail" sub="Every login, question, approval and agent action" icon="eye">
-            <Table rows={d.audit} max={300} cols={[
-              { k: "ts", l: "When", r: (r) => <span className="mono" style={{ fontSize: 12 }}>{new Date(r.ts).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span> },
-              { k: "role_code", l: "Role", r: (r) => ROLE[r.role_code] ?? r.role_code }, { k: "action", l: "Action", r: (r) => <Badge kind="muted">{r.action}</Badge> },
-              { k: "detail", l: "Detail", r: (r) => <span className="muted mono" style={{ fontSize: 11 }}>{typeof r.detail === "string" ? r.detail : JSON.stringify(r.detail).slice(0, 90)}</span> },
-            ]} />
-          </Card>
-          {isAdmin && <><DetailDivider>Administration · users, settings, data refresh</DetailDivider><Admin {...props} /></>}
+          ))}
+        </div>
+      </Card>
+
+      <Card title={<Step n={2}>How each number is made</Step>} sub="One card per method, in plain words, with a worked example from this plant's data. The same cards open from every “How it's calculated” link.">
+        <div className="tr-cards">
+          {d.cards.map((c: any) => (
+            <div key={c.key} id={`card-${c.key}`} className={`tr-card ${open === c.key ? "on" : ""}`}>
+              <button className="tr-card-h" onClick={() => setOpen(open === c.key ? null : c.key)}>
+                <MethodTag m={c.method} /><b>{c.title}</b><Icon name={open === c.key ? "x" : "arrow"} size={12} />
+              </button>
+              <p className="tr-s">{c.sentence}</p>
+              {open === c.key && (
+                <div className="tr-more">
+                  <div><span>Example from this plant</span>{c.example}</div>
+                  <div><span>How sure</span>{c.accuracy}</div>
+                  <div><span>Good to know</span>{c.limits}</div>
+                  <details><summary>Show the method</summary><p className="mono">{c.technical}</p></details>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card title={<Step n={3} tags={["rules"]}>Is the data good enough?</Step>}
+        sub={`Data ${d.window}. ${lights.green} green · ${lights.amber} amber · ${lights.red} red — each says what it affects and how to close it.`}>
+        <div className="tr-health">
+          {d.health.map((h: any) => (
+            <div key={h.key} className={`tr-h s-${h.status}`}>
+              <span className="tr-dot" />
+              <div className="grow"><b>{h.label}</b><small>{h.affects}</small></div>
+              <b className="mono">{h.value}</b>
+              <span className="tr-fix">{h.fix}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card title={<Step n={4}>What happened</Step>} sub="Every sign-in, question, approval and setting change, newest first."
+        right={<div className="row" style={{ gap: 8 }}><Seg value={kind} options={KIND} onChange={setKind} /><button className="btn btn-sm" onClick={csv}><Icon name="copy" size={12} /> CSV</button></div>}>
+        <div className="tr-audit">
+          {audit.length === 0 && <div className="empty">Nothing yet.</div>}
+          {audit.slice(0, 120).map((a: any, i: number) => (
+            <div key={i} className={`tr-a k-${a.kind}`}>
+              <span className="mono muted">{a.ts.slice(5, 16)}</span>
+              <span className="tr-a-dot" />
+              <span className="grow">{a.sentence}</span>
+              <span className="muted" style={{ fontSize: 11 }}>{a.email}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card title={<Step n={5} tags={["ai"]}>The AI, in plain words</Step>} right={<AiChip mode={d.llm ? "gpt-4.1" : "engine"} />}>
+        <div className="tr-ai">
+          <div><div className="ls-k">What it does</div><ul>{d.ai.does.map((x: string) => <li key={x}><Icon name="check" size={12} /> {x}</li>)}</ul></div>
+          <div><div className="ls-k">What it never does</div><ul className="never">{d.ai.never.map((x: string) => <li key={x}><Icon name="shield" size={12} /> {x}</li>)}</ul></div>
+          <div><div className="ls-k">Without it</div><p>{d.ai.fallback}</p><p className="muted" style={{ fontSize: 12 }}>Model: Azure OpenAI GPT-4.1 · {d.llm ? "connected" : "not connected — KERNEL engine is writing the sentences"}.</p></div>
+        </div>
+      </Card>
+
+      {user.role === "admin" && (
+        <>
+          <div className="detail-divider"><span>Administration · users, assumptions, display currency, data tables</span></div>
+          <Admin {...props} />
         </>
       )}
-    </PageState>
+      <p className="sf-hero-how" style={{ textAlign: "center", margin: "6px 0 18px" }}>{num(d.tables.reduce((a: number, t: any) => a + t.rows, 0))} rows across {d.tables.length} tables · ₹ figures can be shown in € from the top bar.</p>
+    </>
   );
 }

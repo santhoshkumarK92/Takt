@@ -1,46 +1,47 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PageProps } from "../App";
-import { api, post, qs, useApi } from "../lib/api";
+import { api, post, qs, session, useApi } from "../lib/api";
 import { compact, dshort, inr, mshort, num, oeeColor, pct } from "../lib/format";
 import { AiChip, Card, Kpi, Loading, Table } from "../components/ui";
 import { Bars, Donut, HBars, Lines } from "../components/charts";
 import { Icon } from "../components/Icon";
 import { ChapterIntro, DocChip } from "../components/story-ui";
+import { MethodTag, type Method } from "../components/method";
 
 export default function Ask({ params, user }: PageProps) {
   return (
     <>
-      <ChapterIntro kicker="Chapter 4 · Act — ask it, or tell it" right={<span className="muted" style={{ fontSize: 12 }}>Answers come from the plant data · actions need your confirmation</span>} />
+      <ChapterIntro kicker="Chapter 4 · Act — ask it, tell it, or have it write the document" right={<span className="muted" style={{ fontSize: 12 }}>Answers come from the plant data · actions need your confirmation</span>} />
       <Chat initial={params.q} email={user.email} role={user.role} roleName={user.role_name} />
     </>
   );
 }
 
-const ROLE_STARTERS: Record<string, string[]> = {
-  maintenance: ["Which machines are under breakdown right now?", "Which punch is most likely to break in the next 24 hours?", "Top 5 breakdown causes by hours lost in October"],
-  quality: ["Which part has the highest setting scrap?", "Scrap PPM by machine for October", "Which press had the most quality losses last week?"],
-  planning: ["Can we deliver if BMW orders 20% more?", "What will BMW order in the next 3 months?", "Which machines are above 90% load next month?"],
-  stores: ["Which coil must I order today?", "Which supplier is most often late?", "How much stock value is in coil?"],
-  supervisor: ["Compare OEE of shifts S1, S2 and S3", "Which machines lost the most minutes yesterday?", "Top loss codes on MFA-1 this week"],
-};
+const ACT_ICON: Record<string, string> = { regrind: "tool", pm: "wrench", pr: "box", first_off: "shield", sunday: "calendar", move: "arrow",
+  watch: "eye", notify: "send", spares: "box", transfer: "copy", recipe: "edit", report: "layers" };
+const API_BASE = (import.meta as any).env?.VITE_API_BASE ?? "";
 
-const STARTERS: { icon: string; tag: string; q: string }[] = [
-  { icon: "bolt", tag: "Money", q: "Where are we losing the most money in October?" },
-  { icon: "spark", tag: "Root cause", q: "Why was MFA-1 OEE low on 9 Oct?" },
-  { icon: "coil", tag: "Predictive", q: "Which punch is most likely to break in the next 24 hours?" },
-  { icon: "trend", tag: "Forecast", q: "What will BMW order in the next 3 months?" },
-  { icon: "target", tag: "What-if", q: "Can we deliver if BMW orders 20% more?" },
-  { icon: "wrench", tag: "Breakdowns", q: "Which machines are under breakdown right now?" },
-];
-const ACT_ICON: Record<string, string> = { regrind: "tool", pm: "wrench", pr: "box", first_off: "shield", sunday: "calendar" };
+/** Generated documents are behind the login: fetch with the token, then hand the browser a file. */
+async function downloadDoc(doc: any) {
+  const r = await fetch(API_BASE + doc.url, { headers: { Authorization: `Bearer ${session.token ?? ""}` } });
+  if (!r.ok) throw new Error(r.status === 404 ? "This document has expired — ask for it again." : r.statusText);
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url; a.download = doc.filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
 
 const ROUTE: Record<string, { l: string; ic: string }> = {
   engine: { l: "KERNEL analytics engine", ic: "cpu" }, "text-to-sql": { l: "SQL on the plant data", ic: "database" },
   "tool-life-model": { l: "Tool-life model", ic: "tool" }, "forecast-model": { l: "Forecast model", ic: "trend" },
   "why-engine": { l: "Why-Engine", ic: "spark" }, "capacity-model": { l: "Capacity model", ic: "factory" },
   "inventory-model": { l: "Inventory model", ic: "coil" }, "agent-action": { l: "Agent · drafted for approval", ic: "agents" },
+  document: { l: "Agent · document", ic: "layers" },
 };
-const THINK = ["Reading the question", "Choosing the model or query", "Running it on the plant data", "Writing the answer"];
+const METHOD: Record<string, Method> = {
+  engine: "analytics", "text-to-sql": "analytics", "why-engine": "analytics", "tool-life-model": "ml", "forecast-model": "ml",
+  "capacity-model": "optimiser", "inventory-model": "simulation", "agent-action": "agent", document: "agent",
+};
 
 type Item = { q: string; quote?: string; a?: any; err?: string };
 type Convo = { id: string; title: string; ts: number; items: Item[] };
@@ -85,17 +86,7 @@ function CopyBtn({ text, label = "Copy", showLabel = false }: { text: () => stri
 }
 
 function Thinking() {
-  const [k, setK] = useState(0);
-  useEffect(() => { const t = setInterval(() => setK((x) => Math.min(x + 1, THINK.length - 1)), 900); return () => clearInterval(t); }, []);
-  return (
-    <div className="ak-think">
-      {THINK.map((s, i) => (
-        <div key={s} className={`ak-step ${i < k ? "done" : i === k ? "now" : ""}`}>
-          <span className="ak-step-dot">{i < k ? <Icon name="check" size={10} /> : null}</span>{s}
-        </div>
-      ))}
-    </div>
-  );
+  return <div className="ak-dots" role="status" aria-label="KERNEL is thinking"><i /><i /><i /></div>;
 }
 
 function Chat({ initial, email, role, roleName }: { initial?: string; email: string; role?: string; roleName?: string }) {
@@ -108,15 +99,18 @@ function Chat({ initial, email, role, roleName }: { initial?: string; email: str
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<{ i: number; text: string } | null>(null);
   const [sel, setSel] = useState<{ text: string; x: number; y: number } | null>(null);
-  const [caps, setCaps] = useState<any[]>([]);
+  const [lib, setLib] = useState<any>(null);
+  const [libOpen, setLibOpen] = useState<boolean>(() => localStorage.getItem("kernel.askLib2") === "open");
+  const toggleLib = () => setLibOpen((v) => { localStorage.setItem("kernel.askLib2", v ? "closed" : "open"); return !v; });
   const list = useRef<HTMLDivElement | null>(null);
+  const lastTurn = useRef<HTMLDivElement | null>(null);
   const input = useRef<HTMLTextAreaElement | null>(null);
   const sent = useRef(false);
   const active = chats.find((c) => c.id === activeId) ?? null;
   const items = active?.items ?? [];
 
   useEffect(() => { saveChats(email, chats); }, [chats, email]);
-  useEffect(() => { api<any>("/api/ask/capabilities").then((r) => setCaps(r.actions ?? [])).catch(() => setCaps([])); }, [role]);
+  useEffect(() => { api<any>("/api/ask/library").then(setLib).catch(() => setLib(null)); }, [role]);
   useEffect(() => {
     const el = input.current;
     if (el) { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }
@@ -160,7 +154,20 @@ function Chat({ initial, email, role, roleName }: { initial?: string; email: str
     setChats((cs) => cs.map((c) => (c.id !== activeId ? c : { ...c, items: c.items.map((x, j) => (j === i ? { ...x, a: fn(x.a) } : x)) })));
 
   useEffect(() => { if (initial && !sent.current) { sent.current = true; send(initial); } }, [initial]);
-  useEffect(() => { const el = list.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [items.length, items[items.length - 1]?.a]);
+  // a new question scrolls to the bottom; when its answer arrives, scroll to the START of that turn so it reads top-down
+  const lastDone = !!(items[items.length - 1]?.a || items[items.length - 1]?.err);
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    if (lastDone && lastTurn.current) el.scrollTo({ top: lastTurn.current.offsetTop - 12, behavior: "smooth" });
+    else el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [items.length, lastDone]);
+
+  /** Prompt library and chips put the text in the box — the user edits it, then sends. */
+  const insert = (text: string) => {
+    setQ(text); setSel(null);
+    setTimeout(() => { const el = input.current; if (el) { el.focus(); el.setSelectionRange(text.length, text.length); } }, 0);
+  };
 
   const remove = (id: string) => {
     setChats((cs) => cs.filter((c) => c.id !== id));
@@ -187,14 +194,18 @@ function Chat({ initial, email, role, roleName }: { initial?: string; email: str
     window.getSelection()?.removeAllRanges();
     setTimeout(() => input.current?.focus(), 0);
   };
-  const isAct = /^\s*(please\s+|can you\s+|could you\s+)?(raise|create|draft|make|open|book|schedule|plan|order|buy|purchase|request|put|add|place|reorder|expedite|arrange)\b/i.test(q);
-  const questions = [...(ROLE_STARTERS[role ?? ""] ?? []).map((x) => ({ icon: "user", tag: "For your role", q: x })), ...STARTERS].slice(0, 6);
+  const isDoc = /\b(pdf|excel|xlsx|spreadsheet|report|export|download)\b/i.test(q) && !/^\s*(what|which|why|how|when|where|who|is|are|show|list)\b/i.test(q);
+  const isAct = isDoc || /^\s*(please\s+|can you\s+|could you\s+|kindly\s+)?(raise|create|draft|make|open|book|schedule|plan|order|buy|purchase|request|put|add|place|reorder|expedite|arrange|move|reserve|copy|start|alert|send|notify|tell|watch|revise|give|export|generate|write|prepare)\b/i.test(q);
+  const last = items[items.length - 1]?.a;
 
   return (
-    <div className="ak">
+    <div className={`ak v2 ${libOpen ? "" : "lib-off"}`}>
       <aside className="ak-side">
         <button className="ak-new" onClick={() => { setActiveId(null); setTimeout(() => input.current?.focus(), 0); }} disabled={busy}>
           <Icon name="plus" size={14} /> New conversation
+        </button>
+        <button type="button" className={`ak-new ak-libbtn ${libOpen ? "on" : ""}`} onClick={toggleLib} aria-pressed={libOpen}>
+          <Icon name="layers" size={14} /> {libOpen ? "Hide prompt library" : "Prompt library"}
         </button>
         <div className="ak-side-h">History</div>
         <div className="ak-hist">
@@ -227,41 +238,20 @@ function Chat({ initial, email, role, roleName }: { initial?: string; email: str
             <div className="ak-hello">
               <div className="ak-orb"><Icon name="spark" size={24} /></div>
               <h2>Good to see you{roleName ? `, ${roleName}` : ""}.</h2>
-              <p>Ask about the plant, or tell KERNEL what to do.</p>
-              <div className="ak-cols">
-                <div>
-                  <div className="ak-col-h"><Icon name="search" size={12} /> Ask</div>
-                  <div className="ak-qs">
-                    {questions.map((s) => (
-                      <button key={s.q} type="button" className="ak-q" onClick={() => send(s.q)} disabled={busy}>
-                        <span className="ak-q-ic"><Icon name={s.icon} size={13} /></span>
-                        <span className="grow">{s.q}</span>
-                        <Icon name="arrow" size={12} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <div className="ak-col-h act"><Icon name="agents" size={12} /> Act <span>drafts a document · you confirm</span></div>
-                  <div className="ak-acts">
-                    {caps.map((c) => (
-                      <button key={c.action_type} type="button" className={`ak-act ${c.can ? "" : "locked"}`} onClick={() => send(c.q)} disabled={busy}
-                        title={c.can ? c.sap : "Your role can draft this, but not approve it"}>
-                        <span className="ak-act-ic"><Icon name={ACT_ICON[c.action_type] ?? "agents"} size={15} /></span>
-                        <span className="grow" style={{ minWidth: 0 }}>
-                          <span className="ak-act-q">{c.q}</span>
-                          <span className="ak-act-s">{c.sap}{c.can ? "" : " · needs an approver"}</span>
-                        </span>
-                        {!c.can && <Icon name="lock" size={12} />}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              <p>Ask about the plant, tell KERNEL what to do, or have it write a PDF or Excel file.<br />Pick any idea — it lands in the box so you can change it before sending.</p>
+              <div className="ak-ideas">
+                {(lib?.mine ?? []).slice(0, 6).map((x: any) => (
+                  <button key={x.q} type="button" className={`ak-idea k-${x.kind}`} onClick={() => send(x.q)} disabled={busy}>
+                    <span className="ak-q-ic"><Icon name={x.kind === "act" ? ACT_ICON[x.action_type] ?? "agents" : x.icon ?? "search"} size={13} /></span>
+                    <span className="grow">{x.q}</span>
+                    <span className="ak-idea-k">{x.kind === "act" ? "Act" : x.kind === "doc" ? (x.format === "pdf" ? "PDF" : "Excel") : "Ask"}</span>
+                  </button>
+                ))}
               </div>
             </div>
           )}
           {items.map((it, i) => (
-            <div key={i} className="ak-turn">
+            <div key={i} className="ak-turn" ref={i === items.length - 1 ? lastTurn : undefined}>
               {editing?.i === i ? (
                 <form className="q-edit" onSubmit={(e) => { e.preventDefault(); send(editing.text, { at: i, quote: it.quote }); }}>
                   <textarea className="input" autoFocus rows={2} value={editing.text} onChange={(e) => setEditing({ i, text: e.target.value })}
@@ -288,7 +278,7 @@ function Chat({ initial, email, role, roleName }: { initial?: string; email: str
                 <div className="ak-body">
                   {!it.a && !it.err && <Thinking />}
                   {it.err && <div className="error-box">{it.err}</div>}
-                  {it.a && <Answer a={it.a} last={i === items.length - 1} busy={busy} onAsk={(t) => send(t)} onPatch={(fn) => patch(i, fn)} />}
+                  {it.a && <Answer a={it.a} q={fullQuestion(it)} last={i === items.length - 1} busy={busy} onAsk={(t) => send(t)} onPatch={(fn) => patch(i, fn)} />}
                 </div>
               </div>
             </div>
@@ -309,15 +299,19 @@ function Chat({ initial, email, role, roleName }: { initial?: string; email: str
             </div>
           )}
           <div className={`ak-box ${isAct ? "act" : ""}`}>
-            <span className="ak-mode">{isAct ? <><Icon name="agents" size={12} /> Act</> : <><Icon name="search" size={12} /> Ask</>}</span>
+            <span className="ak-mode">{isDoc ? <><Icon name="layers" size={12} /> Document</> : isAct ? <><Icon name="agents" size={12} /> Act</> : <><Icon name="search" size={12} /> Ask</>}</span>
             <textarea ref={input} rows={1} className="composer-input" value={q} onChange={(e) => setQ(e.target.value)}
-              placeholder={quote ? "Ask about the selected text…" : items.length ? "Follow up, or tell KERNEL what to do…" : "e.g. “Why was MFA-1 low on 9 Oct?” or “Raise a work order for MFA-1”"}
+              placeholder={quote ? "Ask about the selected text…" : items.length ? "Follow up, tell KERNEL what to do, or ask for a PDF / Excel…" : "Ask a question, give an instruction, or ask for a document…"}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q, { quote }); } }} />
             <button type="submit" className="ak-send" disabled={busy || !q.trim()} aria-label="Send"><Icon name={isAct ? "agents" : "send"} size={15} /></button>
           </div>
-          <div className="composer-hint">Enter to send · Shift+Enter for a new line · Start with “Raise…”, “Order…” or “Schedule…” to draft an action</div>
+          <div className="composer-hint">Enter to send · Shift+Enter for a new line · “Raise…”, “Order…”, “Alert me…” draft an action · “… as a PDF / in Excel” writes a document</div>
         </form>
       </section>
+
+      {libOpen
+        ? <Library lib={lib} onPick={(t) => send(t)} onClose={toggleLib} busy={busy} />
+        : <button type="button" className="ak-lib-open" onClick={toggleLib} aria-label="Open prompt library" title="Open prompt library"><Icon name="layers" size={13} /> Prompts</button>}
     </div>
   );
 }
@@ -404,6 +398,9 @@ const DOC_FIELDS: [string, string][] = [
   ["priority", "Priority"], ["basic_start", "Basic start"], ["material", "Material"], ["quantity", "Quantity (kg)"],
   ["delivery_date", "Delivery date"], ["fixed_vendor", "Vendor"], ["plant", "Plant"], ["machine", "Machine"], ["part_no", "Part"],
   ["gate", "Gate"], ["month", "Month"], ["crew", "Crew"], ["to_machine", "To machine"], ["from_machine", "From machine"],
+  ["metric", "Watches"], ["condition", "Alert when"], ["notify", "Notifies"], ["channel", "Channel"], ["to", "To"], ["subject", "Subject"],
+  ["sap_tcode", "Transaction"], ["movement_type", "Movement type"], ["requirement_date", "Needed on"], ["cost_center", "Cost centre"],
+  ["type", "Document"], ["due", "Review on"], ["qty_pcs", "Quantity (pcs)"], ["approver", "Approver"],
 ];
 
 function ActionDraft({ a, onPatch }: { a: any; onPatch: (fn: (a: any) => any) => void }) {
@@ -446,6 +443,10 @@ function ActionDraft({ a, onPatch }: { a: any; onPatch: (fn: (a: any) => any) =>
             {doc.short_text && !doc.operations && <div className="wide"><dt>Short text</dt><dd>{doc.short_text}</dd></div>}
             {doc.operations?.[0] && <div className="wide"><dt>Operation 0010</dt><dd>{doc.operations[0].text} · {doc.operations[0].duration_min} min</dd></div>}
             {doc.checklist && <div className="wide"><dt>Checklist</dt><dd>{doc.checklist.length} checks · {doc.checklist[0]}…</dd></div>}
+            {doc.items?.length > 0 && <div className="wide"><dt>Items</dt><dd>{doc.items.map((x: any) => `${x.qty ?? 1} × ${x.part}`).join(" · ")}</dd></div>}
+            {doc.steps?.length > 0 && <div className="wide"><dt>Steps</dt><dd>{doc.steps.join(" → ")}</dd></div>}
+            {doc.new_values && <div className="wide"><dt>New recipe</dt><dd>{Object.entries(doc.new_values).map(([k, v]) => `${humanize(k)} ${v}`).join(" · ")}</dd></div>}
+            {doc.body && <div className="wide"><dt>Message</dt><dd>{doc.body}</dd></div>}
           </dl>
         </div>
       </div>
@@ -476,13 +477,23 @@ function ActionDraft({ a, onPatch }: { a: any; onPatch: (fn: (a: any) => any) =>
   );
 }
 
-function Answer({ a, last, busy, onAsk, onPatch }: { a: any; last: boolean; busy: boolean; onAsk: (q: string) => void; onPatch: (fn: (a: any) => any) => void }) {
+function Answer({ a, q, last, busy, onAsk, onPatch }: { a: any; q: string; last: boolean; busy: boolean; onAsk: (q: string) => void; onPatch: (fn: (a: any) => any) => void }) {
   const rows: any[] = a.table?.rows ?? [];
   const r = ROUTE[a.route] ?? ROUTE.engine;
+  const m = METHOD[a.route] ?? "analytics";
+  if (a.document) {
+    return (
+      <div className="ak-a">
+        <div className="ak-src"><Icon name={r.ic} size={11} /> {r.l}<MethodTag m="agent" /></div>
+        <div className="ak-lead">{a.answer}</div>
+        <DocCard doc={a.document} />
+      </div>
+    );
+  }
   if (a.proposal) {
     return (
       <div className="ak-a">
-        <div className="ak-src"><Icon name={r.ic} size={11} /> {r.l}</div>
+        <div className="ak-src"><Icon name={r.ic} size={11} /> {r.l}<MethodTag m="agent" /></div>
         <div className="ak-lead">{a.answer}</div>
         <ActionDraft a={a} onPatch={onPatch} />
       </div>
@@ -491,7 +502,7 @@ function Answer({ a, last, busy, onAsk, onPatch }: { a: any; last: boolean; busy
   const blocks: any[] = a.blocks?.length ? a.blocks : [{ type: "points", items: a.points?.length ? a.points : [a.answer] }];
   return (
     <div className="ak-a">
-      <div className="ak-src"><Icon name={r.ic} size={11} /> {r.l}<AiChip mode={a.mode} />
+      <div className="ak-src"><Icon name={r.ic} size={11} /> {r.l}<MethodTag m={m} /><AiChip mode={a.mode} />
         {a.resolved && <span className="ellipsis" style={{ maxWidth: 360 }} title={a.resolved}>· understood as “{a.resolved}”</span>}
       </div>
       {blocks.map((b, i) => {
@@ -523,6 +534,7 @@ function Answer({ a, last, busy, onAsk, onPatch }: { a: any; last: boolean; busy
       })}
       <div className="ak-tools">
         <CopyBtn text={() => blocksToText(a)} label="Copy answer" showLabel />
+        {a.route !== "agent-action" && <ExportBtns a={a} q={q} onPatch={onPatch} />}
         {a.sql && (
           <details className="sql-box">
             <summary><Icon name="database" size={12} /> The SQL KERNEL ran</summary>
@@ -530,6 +542,7 @@ function Answer({ a, last, busy, onAsk, onPatch }: { a: any; last: boolean; busy
           </details>
         )}
       </div>
+      {a.exported && <DocCard doc={a.exported} />}
       {last && (a.followups?.length > 0 || a.act_next) && (
         <div className="ak-follow">
           {a.act_next && <button type="button" className="act" disabled={busy} onClick={() => onAsk(a.act_next)}><Icon name="agents" size={12} /> {a.act_next}</button>}
@@ -537,6 +550,76 @@ function Answer({ a, last, busy, onAsk, onPatch }: { a: any; last: boolean; busy
         </div>
       )}
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- prompt library (right) */
+function Library({ lib, onPick, onClose, busy }: { lib: any; onPick: (q: string) => void; onClose: () => void; busy: boolean }) {
+  const [tab, setTab] = useState<"mine" | "ask" | "act" | "docs">("mine");
+  const rows: any[] = lib ? lib[tab] ?? [] : [];
+  return (
+    <aside className="ak-lib">
+      <div className="ak-lib-h"><Icon name="layers" size={13} /> Prompt library<button type="button" className="ak-lib-x" onClick={onClose} aria-label="Close prompt library" title="Close"><Icon name="x" size={13} /></button></div>
+      <div className="ak-lib-tabs" role="tablist">
+        {([["mine", "For you"], ["ask", "Ask"], ["act", "Act"], ["docs", "Documents"]] as const).map(([k, l]) => (
+          <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k as any)} role="tab" aria-selected={tab === k}>{l}</button>
+        ))}
+      </div>
+      <p className="ak-lib-tip">Click a prompt to run it straight away.</p>
+      <div className="ak-lib-list">
+        {!lib && <Loading h={60} rows={4} />}
+        {rows.map((x: any) => {
+          const kind = x.kind ?? (tab === "act" ? "act" : tab === "docs" ? "doc" : "ask");
+          return (
+            <button key={x.q} type="button" className={`ak-lib-i k-${kind} ${x.can === false ? "locked" : ""}`} onClick={() => onPick(x.q)} disabled={busy}
+              title={x.can === false ? "Your role can draft this; an approver posts it" : x.sap ?? ""}>
+              <span className="ak-lib-ic"><Icon name={kind === "act" ? ACT_ICON[x.action_type] ?? "agents" : kind === "doc" ? "layers" : x.icon ?? "search"} size={13} /></span>
+              <span className="grow">
+                <span className="ak-lib-q">{x.q}</span>
+                <span className="ak-lib-s">{kind === "act" ? `${x.sap}${x.can === false ? " · needs an approver" : ""}` : kind === "doc" ? (x.format === "pdf" ? "PDF document" : "Excel workbook") : x.tag}</span>
+              </span>
+              <Icon name="send" size={11} />
+            </button>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}
+
+function DocCard({ doc }: { doc: any }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const get = async () => { setBusy(true); setErr(null); try { await downloadDoc(doc); } catch (e: any) { setErr(e.message); } setBusy(false); };
+  const kb = doc.size ? `${Math.max(1, Math.round(doc.size / 1024))} KB` : "";
+  return (
+    <div className={`ak-docf f-${doc.format}`}>
+      <span className="ak-docf-ic">{doc.format === "pdf" ? "PDF" : "XLS"}</span>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className="ak-docf-t ellipsis" title={doc.filename}>{doc.filename}</div>
+        <div className="ak-docf-s">{kb}{doc.sections?.length ? ` · ${doc.sections.length} sections` : ""}{doc.rows ? ` · ${num(doc.rows)} rows` : ""}{doc.doc_no ? ` · logged as ${doc.doc_no}` : ""}</div>
+        {err && <div className="crit" style={{ fontSize: 11.5 }}>{err}</div>}
+      </div>
+      <button type="button" className="btn btn-primary btn-sm" onClick={get} disabled={busy}><Icon name="arrow" size={12} /> {busy ? "Preparing…" : "Download"}</button>
+    </div>
+  );
+}
+
+function ExportBtns({ a, q, onPatch }: { a: any; q: string; onPatch: (fn: (a: any) => any) => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const go = async (format: "pdf" | "xlsx") => {
+    setBusy(format);
+    try {
+      const r = await post<any>("/api/ask/export", { answer: { blocks: a.blocks, points: a.points, answer: a.answer, table: a.table }, question: q, format });
+      onPatch((x) => ({ ...x, exported: r.document }));
+    } catch { /* the DocCard shows errors on download */ }
+    setBusy(null);
+  };
+  return (
+    <>
+      <button type="button" className="msg-act" onClick={() => go("pdf")} disabled={!!busy} title="Save this answer as a PDF"><Icon name="layers" size={13} />{busy === "pdf" ? "Making…" : "PDF"}</button>
+      {(a.table?.rows?.length ?? 0) > 0 && <button type="button" className="msg-act" onClick={() => go("xlsx")} disabled={!!busy} title="Save this answer's table as Excel"><Icon name="layers" size={13} />{busy === "xlsx" ? "Making…" : "Excel"}</button>}
+    </>
   );
 }
 

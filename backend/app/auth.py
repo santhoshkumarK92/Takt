@@ -54,7 +54,7 @@ ROLE_PAGES: dict[str, list[str]] = {
     "maintenance": ["command", "oee", "losses", "breakdowns", "tools", "council", "voice", "ask", "impact"],
     "quality": ["command", "oee", "losses", "scrap", "council", "ask", "impact"],
     "planning": ["command", "oee", "forecast", "capacity", "inventory", "council", "ask", "impact"],
-    "stores": ["command", "forecast", "inventory", "council", "ask"],
+    "stores": ["command", "forecast", "inventory", "council", "ask", "impact"],
 }
 HOME = {"admin": "command", "plant_head": "command", "supervisor": "oee", "maintenance": "tools", "quality": "scrap",
         "planning": "forecast", "stores": "inventory"}

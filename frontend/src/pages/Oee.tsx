@@ -89,7 +89,7 @@ export default function Oee({ go, params }: PageProps) {
   );
 }
 
-function MachineDetail({ no, go }: { no: string; go: PageProps["go"] }) {
+export function MachineDetail({ no, go }: { no: string; go: PageProps["go"] }) {
   const { data: d, loading } = useApi<any>(`/api/oee/machine/${encodeURIComponent(no)}`);
   if (loading || !d) return <Loading rows={3} h={180} />;
   const m = d.machine;

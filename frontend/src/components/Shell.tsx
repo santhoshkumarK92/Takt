@@ -14,19 +14,19 @@ export const CHAPTERS: Chapter[] = [
   { n: 2, key: "diagnose", label: "Diagnose", q: "What do we fix first?", color: "#8B7CF6" },
   { n: 3, key: "foresee", label: "Foresee", q: "What's coming, and how do we get ahead?", color: "#E0962F" },
   { n: 4, key: "act", label: "Act", q: "Who does what, starting now", color: "#1BA39C" },
-  { n: 5, key: "prove", label: "Prove", q: "What we've won, and why you can trust it", color: "#22A06B" },
+  { n: 5, key: "prove", label: "Prove", q: "What we've won, and why you can trust it", color: "#D6456B" },
 ];
 
 export const PAGES: { key: PageKey; label: string; icon: string; chapter: string; title: string; sub: string; tag?: string }[] = [
   { key: "command", label: "Morning Brief", icon: "command", chapter: "pulse", title: "Morning Brief", sub: "Your personal assistant: what went well, what needs you, and what KERNEL is watching" },
-  { key: "oee", label: "Shop Floor", icon: "gauge", chapter: "pulse", title: "Shop Floor", sub: "Plant Replay, machine OEE and the speed loss nobody logs" },
-  { key: "losses", label: "Why-Engine", icon: "spark", chapter: "diagnose", title: "Why-Engine", sub: "Causes, counterfactuals and peer twins — not more charts", tag: "AI" },
-  { key: "breakdowns", label: "Maintenance", icon: "wrench", chapter: "diagnose", title: "Maintenance Intelligence", sub: "Fix Library and technician copilot, learned from 222 breakdowns", tag: "AI" },
-  { key: "scrap", label: "Quality", icon: "shield", chapter: "diagnose", title: "Quality", sub: "Setup recipe, first-off gate, scrap in rupees and CO₂" },
-  { key: "tools", label: "Tool Life", icon: "coil", chapter: "foresee", title: "Tool Life", sub: "Is it wear or something else? When should we regrind?", tag: "ML" },
-  { key: "forecast", label: "Demand", icon: "trend", chapter: "foresee", title: "Demand", sub: "Model tournament, Customer Truth Index and the P10–P90 fan", tag: "ML" },
-  { key: "capacity", label: "Capacity", icon: "layers", chapter: "foresee", title: "Capacity", sub: "Ask a what-if in plain English — the optimiser finds the cheapest plan" },
-  { key: "inventory", label: "Coil", icon: "box", chapter: "foresee", title: "Coil & Raw Material", sub: "Monte Carlo stock-out risk, cash locked in coil, supplier reliability" },
+  { key: "oee", label: "Machine OEE", icon: "gauge", chapter: "pulse", title: "Shop Floor", sub: "Plant Replay, machine OEE and the speed loss nobody logs" },
+  { key: "losses", label: "Loss Analysis", icon: "spark", chapter: "diagnose", title: "Why-Engine", sub: "Causes, counterfactuals and peer twins — not more charts", tag: "AI" },
+  { key: "breakdowns", label: "Breakdowns", icon: "wrench", chapter: "diagnose", title: "Maintenance Intelligence", sub: "Fix Library and technician copilot, learned from 222 breakdowns", tag: "AI" },
+  { key: "scrap", label: "Scrap & Quality", icon: "shield", chapter: "diagnose", title: "Quality", sub: "Setup recipe, first-off gate, scrap in rupees and CO₂" },
+  { key: "tools", label: "Tool Life Ledger", icon: "coil", chapter: "foresee", title: "Tool Life", sub: "Is it wear or something else? When should we regrind?", tag: "AI" },
+  { key: "forecast", label: "Demand Forecast", icon: "trend", chapter: "foresee", title: "Demand", sub: "Model tournament, Customer Truth Index and the P10–P90 fan", tag: "ML" },
+  { key: "capacity", label: "Capacity What-If", icon: "layers", chapter: "foresee", title: "Capacity", sub: "Ask a what-if in plain English — the optimiser finds the cheapest plan" },
+  { key: "inventory", label: "Coil Inventory", icon: "box", chapter: "foresee", title: "Coil & Raw Material", sub: "Monte Carlo stock-out risk, cash locked in coil, supplier reliability" },
   { key: "council", label: "Agent Council", icon: "agents", chapter: "act", title: "Agent Council", sub: "Five agents negotiate tomorrow's plan — and act once you approve", tag: "Agents" },
   { key: "voice", label: "Speak-to-Log", icon: "mic", chapter: "act", title: "Speak-to-Log", sub: "Operators log losses by voice — KERNEL answers back in their language" },
   { key: "ask", label: "Ask KERNEL", icon: "chat", chapter: "act", title: "Ask KERNEL", sub: "Plain-English questions over plant data — with its work shown", tag: "AI" },
@@ -83,8 +83,7 @@ export function Shell({ user, page, go, onLogout, onUser, children }: {
         <div className="brand">
           <Logo size={38} />
           <div className="grow">
-            <div className="brand-word">KERNEL</div>
-            <div className="brand-sub">Built for KERN LIEBERS</div>
+            <div className="brand-word">PRÄZISION<br />INTELLIGENZ</div>
           </div>
           <button className="btn btn-ghost btn-icon side-close" onClick={() => setNavOpen(false)} aria-label="Close menu"><Icon name="x" size={18} /></button>
         </div>

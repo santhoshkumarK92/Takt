@@ -1,4 +1,8 @@
-"""Speak-to-Log — operators log a loss by voice (English, Hindi, Kannada, Marathi, Tamil transliterations).
+"""Speak-to-Log — operators log a loss by voice, in the language of their plant.
+
+India: English, Hindi, Kannada, Marathi, Tamil (native script + transliteration, base table below).
+KERN LIEBERS network: German, French, Italian, Spanish, Portuguese, Romanian, Czech, Polish, Estonian, Russian,
+Chinese, Japanese, Korean, Thai (language packs in voice_langs.py).
 
 The browser does speech-to-text (Web Speech API, language selectable). This module maps the transcript to
 machine + Kern loss code + minutes/pieces. GPT-4.1 is used when configured (constrained to the real code list
@@ -10,6 +14,7 @@ import re
 
 from ..llm import chat_json
 from ..store import store
+from .voice_langs import all_unit_words, pack
 
 # norm_code -> keywords (lower-case; native script + transliteration)
 KEYWORDS: dict[str, list[str]] = {
@@ -59,7 +64,9 @@ def _machine_aliases() -> list[tuple[str, str]]:
     return out
 
 
-UNIT_RE = r"(min|mins|minute|minutes|nimisha|nimishagalu|ನಿಮಿಷ|मिनट|मिनिट|நிமிடம்|pcs|pieces|piece|nos|पीस|ಪೀಸ್)"
+_BASE_UNITS = ["minutes", "minute", "mins", "min", "nimishagalu", "nimisha", "ನಿಮಿಷ", "मिनट", "मिनिट", "நிமிடம்",
+               "pieces", "piece", "pcs", "nos", "पीस", "ಪೀಸ್"]
+UNIT_RE = "(" + "|".join(re.escape(u) for u in sorted(set(_BASE_UNITS + all_unit_words()), key=len, reverse=True)) + ")"
 MACHINE_RE = r"(mfa\s*-?\s*\d|250\s*t\s*-?\s*\d|\d{3}\s*-?\s*(?:ton|t)\b|doosan\s*-?\s*\d|makino\s*-?\s*\d|ac\s*\d{3}\w*(?:-\d)?|-\d\b)"
 
 
@@ -106,9 +113,14 @@ def parse(text: str, lang: str = "en-IN", machine_hint: str | None = None) -> di
             if alias and len(alias) >= 3 and alias in low:
                 machine, matched_m = mno, alias
                 break
-    # code via keywords
+    # code via keywords: the base table (English + Indian languages) plus the selected language's pack
+    table = {c: list(v) for c, v in KEYWORDS.items()}
+    lp = pack(lang)
+    if lp:
+        for c, v in lp["kw"].items():
+            table.setdefault(c, []).extend(v)
     scores = {}
-    for code, kws in KEYWORDS.items():
+    for code, kws in table.items():
         for k in kws:
             if k.lower() in low:
                 scores[code] = scores.get(code, 0) + len(k)
@@ -123,7 +135,7 @@ def parse(text: str, lang: str = "en-IN", machine_hint: str | None = None) -> di
     opts = lc[lc.cost_center == cc] if cc else lc
     choices = "\n".join(f"{r.norm_code} | {r.description} | {r.category}" for r in opts.drop_duplicates("norm_code").head(120).itertuples())
     js = chat_json([
-        {"role": "system", "content": "You map a factory operator's spoken loss report (any Indian language or English) to "
+        {"role": "system", "content": "You map a factory operator's spoken loss report (any language: English, Indian languages, German, French, Italian, Spanish, Portuguese, Romanian, Czech, Polish, Estonian, Russian, Chinese, Japanese, Korean, Thai) to "
                                       "exactly one loss code from the list. Reply JSON: {\"norm_code\":str,\"value\":number|null,"
                                       "\"unit\":\"min\"|\"pcs\",\"english\":str,\"confidence\":0-1}. Quality codes (Q..) use pcs."},
         {"role": "user", "content": f"Transcript ({lang}): {text}\nAllowed codes:\n{choices}"},
@@ -158,6 +170,19 @@ UNITS = {"en": ("minutes", "pieces"), "hi": ("मिनट", "पीस"), "kn":
 
 def talkback(res: dict, lang: str) -> dict:
     """Confirmation sentence in the operator's own language (spoken by the browser's text-to-speech)."""
+    v = res.get("value")
+    vs = f"{v:g}" if isinstance(v, (int, float)) else "?"
+    lp = pack(lang)
+    if lp:
+        name = lp["names"].get(res.get("norm_code") or "")
+        if not name:
+            js = chat_json([{"role": "system", "content": "Translate this factory loss-code description into the target language, "
+                                                          "max 6 words, plain shop-floor words. Reply JSON {\"text\": str}."},
+                            {"role": "user", "content": f"Target: {lang}. Text: {res.get('desc') or ''}"}], max_tokens=60)
+            name = js["text"].strip() if isinstance(js, dict) and isinstance(js.get("text"), str) and js["text"].strip() else res.get("desc") or ""
+        u = lp["unit_say"][1 if res.get("unit") == "pcs" else 0]
+        sep = "" if (lang or "")[:2] in ("zh", "ja", "ko") else " "
+        return {"text": f"{res.get('short') or ''}: {name}, {vs}{sep}{u}. {lp['ask']}", "lang": lang}
     k = (lang or "en").split("-")[0]
     k = k if k in TALKBACK else "en"
     desc = res.get("desc") or ""
@@ -167,8 +192,6 @@ def talkback(res: dict, lang: str) -> dict:
                         {"role": "user", "content": f"Target: {lang}. Text: {desc}"}], max_tokens=60)
         if isinstance(js, dict) and isinstance(js.get("text"), str) and js["text"].strip():
             desc = js["text"].strip()
-    v = res.get("value")
-    vs = f"{v:g}" if isinstance(v, (int, float)) else "?"
     u = UNITS[k][1 if res.get("unit") == "pcs" else 0]
     return {"text": TALKBACK[k].format(m=res.get("short") or "", d=desc, v=vs, u=u), "lang": lang}
 

@@ -1,87 +1,134 @@
+import { useState, type CSSProperties } from "react";
 import type { PageProps } from "../App";
 import { useApi } from "../lib/api";
-import { dshort, inr } from "../lib/format";
-import { Badge, Card, PageState, Table } from "../components/ui";
+import { inr, num } from "../lib/format";
+import { Card, Loading } from "../components/ui";
 import { ChapterIntro, CountUp } from "../components/story-ui";
+import { HowCalc, MethodTag, Step } from "../components/method";
 import { Icon } from "../components/Icon";
 
-const CH_C: Record<string, string> = { Pulse: "#3080C3", Diagnose: "#8B7CF6", Foresee: "#E0962F", Act: "#1BA39C", Prove: "#22A06B" };
+/* Impact Ledger — one funnel, a month at a time, nothing counted twice:
+     1 What is within reach      Shop Floor's nested ladder (target ⊂ own best ⊂ full potential)
+     2 What we've committed      approved / automatic actions and the ₹ each expects, by department
+     3 What is proven            before vs after on each action's own metric, 30 days later
+                                 (+ clearly labelled DEMO verdicts, hideable, until live actions have run 30 days)
+     4 Working capital           one-off money in stock, kept apart from the monthly figures
+   POC: no payback figure. */
 
-export default function Impact({ go }: PageProps) {
-  const { data: d, loading, error, reload } = useApi<any>("/api/impact");
-  const maxV = Math.max(...(d?.found ?? []).map((f: any) => f.value_inr), 1);
+const d = (i: number) => ({ ["--d" as any]: `${i * 80}ms` }) as CSSProperties;
+const TYPE_ICON: Record<string, string> = { regrind: "tool", pm: "wrench", pr: "box", first_off: "shield", sunday: "calendar", move: "arrow",
+  transfer: "copy", spares: "box", recipe: "edit", report: "layers" };
+
+export default function Impact({ go, user }: PageProps) {
+  const { data: s, error, reload } = useApi<any>("/api/impact");
+  const [demo, setDemo] = useState(true);
+  const [docs, setDocs] = useState(false);
+  if (error && !s) return <Card><p>The Impact Ledger could not load. <button className="btn btn-sm" onClick={reload}>Try again</button></p></Card>;
+  if (!s) return <><ChapterIntro kicker="Chapter 5 · Prove" /><Loading rows={3} h={200} /></>;
+  const full = s.ladder[s.ladder.length - 1].value_inr || 1;
+  const acts = s.actions.filter((a: any) => a.type !== "report");
+  const documents = s.actions.filter((a: any) => a.type === "report");
   return (
-    <PageState loading={loading && !d} error={error} retry={reload}>
-      {d && (
-        <>
-          <ChapterIntro kicker="Chapter 5 · Prove — what we've won" />
-          <section className="hero card" data-story="impact">
-            <span className="corner tl" /><span className="corner br" />
-            <div className="hero-main">
-              <div className="hero-k">Found from your own data</div>
-              <div className="hero-v"><CountUp value={d.found_total_inr} fmt={inr} /></div>
-              <div className="hero-s">{d.closing}</div>
+    <>
+      <ChapterIntro kicker="Chapter 5 · Prove — what's within reach, what we've committed, what is proven" />
+
+      <Card className="sf-hero" title={<Step n={1} tags={["analytics"]}>What is within reach</Step>} right={<HowCalc card="oee" go={go} />}>
+        <p className="ls-head">{s.headline}</p>
+        <div className="im-ladder">
+          {s.ladder.map((l: any, i: number) => (
+            <div key={l.key} className={`im-step k-${l.key}`} style={d(i)}>
+              <div className="im-bar"><i style={{ width: `${(l.value_inr / full) * 100}%` }} /></div>
+              <div className="im-lab"><b>{l.label}</b><small>{l.note}</small></div>
+              <b className="mono im-v"><CountUp value={l.value_inr} fmt={inr} /><small> /month</small></b>
             </div>
-            <div className="impact-funnel">
-              <div className="if"><span>Found</span><b className="mono">{inr(d.found_total_inr)}</b><i style={{ width: "100%" }} /></div>
-              <div className="if"><span>Actioned by agents</span><b className="mono">{inr(d.actioned_inr)}</b><i style={{ width: `${Math.max(2, (d.actioned_inr / d.found_total_inr) * 100)}%`, background: "#1BA39C" }} /></div>
-              <div className="if"><span>Verified</span><b className="mono">{inr(d.verified_inr)}</b><i style={{ width: `${Math.max(1, (d.verified_inr / d.found_total_inr) * 100)}%`, background: "#22A06B" }} /></div>
-              {d.cash_inr ? <div className="muted" style={{ fontSize: 11.5 }}>Plus {inr(d.cash_inr)} of working capital in stock under review</div> : null}
+          ))}
+        </div>
+        <p className="sf-hero-how">The three steps are nested — each includes the one above — so they are never added together. The fix list on Loss Analysis ({inr(s.fixlist_inr)} a month) is the first, most concrete slice.</p>
+      </Card>
+
+      <Card title={<Step n={2} tags={["agent"]}>What we've committed</Step>}
+        sub={`Actions approved by a person or run automatically within their limits — ${s.scope}.`}>
+        {acts.length === 0 ? (
+          <div className="im-empty">
+            <Icon name="agents" size={20} />
+            <div><b>Nothing committed yet.</b><p>Every approved action lands here with the ₹ it expects and the metric it will be judged on. Start from a fix on Loss Analysis, a likely failure on Breakdowns, or ask KERNEL.</p></div>
+            <div className="row wrap" style={{ gap: 8 }}>
+              <button className="btn btn-sm" onClick={() => go("losses")}>Loss Analysis <Icon name="arrow" size={11} /></button>
+              <button className="btn btn-sm" onClick={() => go("ask")}>Ask KERNEL <Icon name="arrow" size={11} /></button>
             </div>
-          </section>
-          <div className="grid g-main">
-            <Card title="What KERNEL found" sub="By chapter of the story — each with its basis" icon="target">
-              <div className="col" style={{ gap: 10 }}>
-                {d.found.filter((f: any) => f.value_inr > 0).map((f: any, i: number) => (
-                  <div key={i} className="found">
-                    <span className="found-ch" style={{ background: CH_C[f.chapter] ?? "#7A8BA6" }}>{f.chapter}</span>
-                    <div className="grow">
-                      <div className="row between"><b style={{ fontSize: 13 }}>{f.item}</b><span className="mono" style={{ fontWeight: 700 }}>{inr(f.value_inr)}</span></div>
-                      <div className="found-bar"><i style={{ width: `${(f.value_inr / maxV) * 100}%`, background: CH_C[f.chapter] ?? "#7A8BA6" }} /></div>
-                      <div className="muted" style={{ fontSize: 11 }}>{f.basis}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-            <Card title="The thread we followed" icon="bolt">
-              {d.thread && (
-                <div className="col" style={{ gap: 10 }}>
-                  <div className="thread-line" style={{ margin: 0 }}><span className="thread-dot" /><span>{d.thread.line}</span></div>
-                  <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.55 }}>
-                    Pulse found it → Diagnose showed it is an early-life failure, not wear → Foresee showed more regrinds won't help → the Council
-                    turned it into a root-cause work order → this ledger will verify it against the baseline of <b>{d.thread.shifts_hit}/{d.thread.shifts_total}</b> shifts with a break.
-                  </div>
-                  <button className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => go("council")}>Open the council <Icon name="arrow" size={12} /></button>
-                </div>
-              )}
-            </Card>
           </div>
-          <Card title="Actions and how each will be verified" sub="Baseline captured at execution; verified automatically on the date shown" icon="check">
-            <Table rows={d.actions} max={360} empty="No agent actions yet — approve items in the Agent Council." cols={[
-              { k: "doc_no", l: "Document", r: (r) => <b className="mono">{r.doc_no}</b> }, { k: "title", l: "Action" },
-              { k: "machine", l: "Where" },
-              { k: "by", l: "Approved", r: (r) => <span className="muted" style={{ fontSize: 12 }}>{r.mode === "auto" ? "auto (policy)" : r.by}</span> },
-              { k: "metric", l: "Metric", r: (r) => <span style={{ fontSize: 12 }}>{r.metric}</span> },
-              { k: "baseline", l: "Baseline", r: (r) => <span className="mono" style={{ fontSize: 12 }}>{r.baseline}</span> },
-              { k: "verify_on", l: "Verify on", r: (r) => dshort(r.verify_on) },
-              { k: "predicted_inr", l: "Predicted", num: true, r: (r) => inr(r.predicted_inr) },
-              { k: "status", l: "Status", r: (r) => <Badge kind={r.status === "Verified" ? "good" : "watch"} dot>{r.status}</Badge> },
-            ]} />
-          </Card>
-          {/* <Card title="Proof plan · 90 days" sub="What a pilot at Tumkur would look like" icon="calendar">
-            <div className="grid g-3">
-              {d.proof_plan.map((p: any, i: number) => (
-                <div key={i} className="proof">
-                  <div className="proof-d">{p.days}</div>
-                  <div style={{ fontWeight: 700, fontSize: 15 }}>{p.title}</div>
-                  <div style={{ fontSize: 13, lineHeight: 1.55 }} className="muted">{p.text}</div>
+        ) : (
+          <>
+            <div className="im-commit">
+              <div><small>Expected, a month</small><b className="mono">{inr(s.committed_inr)}</b><span>{s.committed_n} actions with a ₹ value</span></div>
+              <div className="im-owners">{s.by_owner.map((o: any) => <span key={o.owner}>{o.owner} <b className="mono">{inr(o.value_inr)}</b></span>)}</div>
+            </div>
+            <div className="im-list">
+              {acts.map((a: any, i: number) => (
+                <div key={a.doc_no ?? i} className="im-row">
+                  <span className="im-ic"><Icon name={TYPE_ICON[a.type] ?? "agents"} size={14} /></span>
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <b className="ellipsis">{a.title}</b>
+                    <small>{a.doc_no} · {a.label} · {a.mode === "auto" ? "ran automatically" : `approved by ${a.by ?? a.owner}`} · {a.at}</small>
+                  </div>
+                  <div className="im-metric">{a.metric ? <><small>Judged on</small>{a.metric}{a.before !== null ? <em> · before {num(a.before, 1)} {a.unit}</em> : null}</> : <small>—</small>}</div>
+                  <span className="im-v2 mono">{a.expected_inr ? inr(a.expected_inr) : "—"}</span>
+                  <span className="im-st">Measuring · verdict 30 days after</span>
                 </div>
               ))}
             </div>
-          </Card> */}
-        </>
+          </>
+        )}
+        {documents.length > 0 && (
+          <div className="ls-details" style={{ margin: "12px 0 0" }}>
+            <button className="btn btn-sm" onClick={() => setDocs(!docs)}><Icon name="layers" size={12} /> {docs ? "Hide" : "Show"} {documents.length} document{documents.length > 1 ? "s" : ""} KERNEL wrote</button>
+            <span className="muted" style={{ fontSize: 12 }}>Reports and exports are logged as actions too; they carry no ₹ of their own.</span>
+          </div>
+        )}
+        {docs && <div className="im-list" style={{ marginTop: 8 }}>{documents.map((a: any) => (
+          <div key={a.doc_no} className="im-row"><span className="im-ic"><Icon name="layers" size={14} /></span><div className="grow"><b>{a.title}</b><small>{a.doc_no} · {a.by ?? a.owner} · {a.at}</small></div></div>
+        ))}</div>}
+      </Card>
+
+      <Card title={<Step n={3} tags={["analytics"]}>What is proven</Step>}
+        sub="30 days after an action, KERNEL compares its own metric with the level before it. Only a measured change counts."
+        right={<label className="im-toggle"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Show demo examples</label>}>
+        <div className="im-proven">
+          <div className="im-pv"><small>Proven from live actions</small><b className="mono">{inr(s.proven_live_inr)}</b>
+            <span>{acts.length ? `${acts.length} actions are being measured.` : "Nothing to measure yet."} The data window ends before any of them could show a result.</span></div>
+          {demo && <div className="im-pv demo"><small>Demo examples <span className="demo-tag">Demo</span></small><b className="mono">{inr(s.proven_demo_inr)}</b>
+            <span>What the ledger shows once actions have run for 30 days. Illustrative — not plant results.</span></div>}
+        </div>
+        {demo && (
+          <div className="im-demo">
+            {s.demo.map((x: any, i: number) => (
+              <div key={i} className={`im-card v-${x.verdict.replace(/\s/g, "").toLowerCase()}`} style={d(i)}>
+                <div className="row between" style={{ gap: 8 }}><span className="demo-tag">Demo</span><span className="im-verdict">{x.verdict}</span></div>
+                <b>{x.title}</b>
+                <div className="im-ba">
+                  <span><small>Before</small>{num(x.before, 1)}</span><Icon name="arrow" size={14} /><span><small>After</small>{num(x.after, 1)}</span>
+                  <em>{x.unit}</em>
+                </div>
+                <small className="muted">{x.metric}</small>
+                {x.verified_inr > 0 && <div className="im-ver">Verified <b className="mono">{inr(x.verified_inr)}</b> a month</div>}
+                {x.lesson && <p className="im-lesson">{x.lesson}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="sf-hero-how">An honest ledger shows what didn't work too: “No change” means the next action is a different one, not a bigger version of the same.</p>
+      </Card>
+
+      {s.working_capital && (user.role === "plant_head" || user.role === "admin" || user.role === "stores" || user.role === "planning") && (
+        <Card title={<Step n={4} tags={["analytics"]}>Working capital — one-off, not monthly</Step>} right={<HowCalc card="cash" go={go} />}>
+          <div className="cl-money">
+            <div><div className="ls-k">Stock beyond need</div><b className="mono">{inr(s.working_capital.cash_locked_inr)}</b><p>Cash that can be released by using stock before buying more.</p></div>
+            {s.working_capital.top && <div className="cl-top"><div className="ls-k">Mostly one material</div><b>{s.working_capital.top}</b><p><b className="mono">{inr(s.working_capital.top_inr)}</b> of it.</p></div>}
+            {s.working_capital.phantom_inr ? <div><div className="ls-k">Steel not to buy</div><b className="mono">{inr(s.working_capital.phantom_inr)}</b><p>Schedule volume customers' track record says won't be called off.</p></div> : null}
+          </div>
+        </Card>
       )}
-    </PageState>
+      <p className="sf-hero-how" style={{ textAlign: "center", margin: "4px 0 18px" }}><MethodTag m="rules" /> This is a proof of concept: no licence cost or payback is shown.</p>
+    </>
   );
 }

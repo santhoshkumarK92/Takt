@@ -18,8 +18,11 @@ def pool():
         if not settings.database_url:
             raise RuntimeError("DATABASE_URL is not set. Copy backend/.env.example to backend/.env and paste your Neon URL.")
         from psycopg_pool import ConnectionPool
-        _pool = ConnectionPool(settings.database_url, min_size=1, max_size=6, kwargs={"autocommit": True},
-                               open=True, timeout=20)
+        # Neon closes idle connections: validate on checkout, recycle often, keep TCP alive.
+        _pool = ConnectionPool(settings.database_url, min_size=1, max_size=6, open=True, timeout=30,
+                               kwargs={"autocommit": True, "keepalives": 1, "keepalives_idle": 30,
+                                       "keepalives_interval": 10, "keepalives_count": 3},
+                               check=ConnectionPool.check_connection, max_idle=120, max_lifetime=600)
     return _pool
 
 

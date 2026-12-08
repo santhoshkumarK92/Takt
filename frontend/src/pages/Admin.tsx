@@ -1,18 +1,20 @@
 import { useState } from "react";
 import type { PageProps } from "../App";
 import { post, put, useApi } from "../lib/api";
-import { num } from "../lib/format";
-import { Badge, Card, Kpi, PageState, Table } from "../components/ui";
+import { currency, inr, num } from "../lib/format";
+import { Badge, Card, Kpi, PageState, Seg, Table } from "../components/ui";
 import { PAGES } from "../components/Shell";
 import { Icon } from "../components/Icon";
 
-type Tab = "users" | "settings" | "data" | "audit";
+type Tab = "users" | "settings" | "data";
 
 export default function Admin(_: PageProps) {
   const { data: d, loading, error, reload } = useApi<any>("/api/admin/overview");
   const [tab, setTab] = useState<Tab>("users");
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
+  const [rate, setRate] = useState(String(currency.rate));
+  const [cur, setCur] = useState(currency.code);
 
   const saveSetting = async (key: string) => {
     try { await put(`/api/admin/settings/${key}`, { value: edits[key] }); setMsg(`Saved ${key}`); reload(); } catch (e: any) { setMsg(e.message); }
@@ -34,7 +36,7 @@ export default function Admin(_: PageProps) {
           </div>
           <div className="row between wrap">
             <div className="tabs" style={{ flex: "1 1 320px" }}>
-              {([["users", "Users & roles"], ["settings", "Assumptions"], ["data", "Data health"], ["audit", "Audit trail"]] as [Tab, string][]).map(([k, l]) => (
+              {([["users", "Users & roles"], ["settings", "Assumptions & currency"], ["data", "Data tables"]] as [Tab, string][]).map(([k, l]) => (
                 <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
               ))}
             </div>
@@ -88,43 +90,37 @@ export default function Admin(_: PageProps) {
           )}
 
           {tab === "settings" && (
-            <Card title="Model assumptions" sub="Used by valuation, tool-life risk and inventory — changes apply immediately" icon="settings">
-              <Table rows={d.settings} cols={[
-                { k: "label", l: "Setting", r: (r) => <><b>{r.label}</b><div className="muted" style={{ fontSize: 11 }}>{r.description}</div></> },
-                { k: "value", l: "Value", r: (r) => (
-                  <div className="row"><input className="input" style={{ width: 200 }} value={edits[r.key] ?? r.value} onChange={(e) => setEdits({ ...edits, [r.key]: e.target.value })} />
-                    {edits[r.key] !== undefined && edits[r.key] !== r.value && <button className="btn btn-sm btn-primary" onClick={() => saveSetting(r.key)}>Save</button>}</div>) },
-                { k: "unit", l: "Unit" },
-              ]} />
-            </Card>
-          )}
-
-          {tab === "data" && (
             <div className="grid g-main">
-              <Card title="Tables in Neon" sub="Data tables and their row counts" icon="database"
-                right={<button className="btn btn-sm" onClick={refresh}><Icon name="refresh" size={13} /> Refresh cache</button>}>
-                <Table rows={d.tables} cols={[
-                  { k: "table", l: "Table", r: (r) => <b className="mono">{r.table}</b> },
-                  { k: "rows", l: "Rows", num: true, r: (r) => num(r.rows) },
+              <Card title="Model assumptions" sub="Used by valuation, tool-life risk and inventory — changes apply immediately" icon="settings">
+                <Table rows={d.settings} cols={[
+                  { k: "label", l: "Setting", r: (r) => <><b>{r.label}</b><div className="muted" style={{ fontSize: 11 }}>{r.description}</div></> },
+                  { k: "value", l: "Value", r: (r) => (
+                    <div className="row"><input className="input" style={{ width: 200 }} value={edits[r.key] ?? r.value} onChange={(e) => setEdits({ ...edits, [r.key]: e.target.value })} />
+                      {edits[r.key] !== undefined && edits[r.key] !== r.value && <button className="btn btn-sm btn-primary" onClick={() => saveSetting(r.key)}>Save</button>}</div>) },
+                  { k: "unit", l: "Unit" },
                 ]} />
               </Card>
-              <Card title="Data health" icon="shield">
-                <div className="col" style={{ gap: 10, fontSize: 13 }}>
-                  <div className="row between"><span className="muted">Uncoded loss entries</span><b className="watch">{d.health.uncoded}</b></div>
-                  <div className="row between"><span className="muted">Quality unit</span><b>{d.health.quality_unit}</b></div>
-                  <div className="row between"><span className="muted">Breakdown duration outliers</span><b className="watch">{d.health.breakdown_outliers}</b></div>
+              <Card title="Display currency" sub="For the German team — every ₹ figure converts (also switchable from the top bar)" icon="settings">
+                <div className="col" style={{ gap: 10 }}>
+                  <Seg value={cur} options={[{ v: "INR", l: "₹ INR" }, { v: "EUR", l: "€ EUR" }]} onChange={(v) => { currency.set(v as "INR" | "EUR"); setCur(v as "INR" | "EUR"); }} />
+                  <label className="fld">₹ per €
+                    <div className="row" style={{ gap: 8 }}>
+                      <input className="input mono" style={{ width: 110 }} value={rate} onChange={(e) => setRate(e.target.value)} />
+                      <button className="btn btn-sm" onClick={() => { currency.setRate(Number(rate) || 95); setMsg("Exchange rate saved on this device"); }}>Apply</button>
+                    </div>
+                  </label>
+                  <div className="muted" style={{ fontSize: 11.5 }}>Example: ₹10 L = {cur === "EUR" ? inr(1_000_000) : `€${num(1_000_000 / currency.rate / 1000, 1)} k`}</div>
                 </div>
               </Card>
             </div>
           )}
 
-          {tab === "audit" && (
-            <Card title="Audit trail" sub="Logins, questions, voice logs, approvals and setting changes" icon="eye">
-              <Table rows={d.audit} max={560} empty="No activity yet" cols={[
-                { k: "ts", l: "Time", r: (r) => <span className="mono" style={{ fontSize: 12 }}>{String(r.ts).replace("T", " ").slice(0, 19)}</span> },
-                { k: "user_email", l: "User" }, { k: "role_code", l: "Role" },
-                { k: "action", l: "Action", r: (r) => <Badge kind="info">{r.action}</Badge> },
-                { k: "detail", l: "Detail", r: (r) => <span className="muted mono" style={{ fontSize: 11 }}>{JSON.stringify(r.detail).slice(0, 120)}</span> },
+          {tab === "data" && (
+            <Card title="Tables in Neon" sub="Data tables and their row counts · data health and the audit trail are in the Trust Center above" icon="database"
+              right={<button className="btn btn-sm" onClick={refresh}><Icon name="refresh" size={13} /> Refresh cache</button>}>
+              <Table rows={d.tables} cols={[
+                { k: "table", l: "Table", r: (r) => <b className="mono">{r.table}</b> },
+                { k: "rows", l: "Rows", num: true, r: (r) => num(r.rows) },
               ]} />
             </Card>
           )}

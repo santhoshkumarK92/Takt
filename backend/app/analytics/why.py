@@ -95,7 +95,18 @@ def why(machine: str | None = None, date: str | None = None) -> dict:
              "; ".join(f"{d['desc']} ({d['code']}, {d['category']}) +{d['delta']:.0f} {d['unit']} vs normal = {d['oee_pts']:.1f} pts" for d in worse[:4]) +
              (". Evidence: " + "; ".join(ev) if ev else "") +
              (f". If the top drivers stayed at baseline OEE would be ~{cf[-1]['oee']:.1f}%." if cf else ""))
-    fallback = facts
+    def _nice(x: str) -> str:
+        x = str(x).strip()
+        return x.lower() if x.isupper() else x[:1].lower() + x[1:]
+    if worse:
+        top2 = " and ".join(f"{_nice(d['desc'])} (+{d['delta']:.0f} {d['unit']})" for d in worse[:2])
+        fallback = (f"On {target:%d %b}, {scope.lower() if scope == 'Plant' else scope} ran at {tgt['oee']*100:.1f}% against a normal "
+                    f"{base['oee']*100:.1f}%. Most of the {gap:.1f}-point gap came from {top2}."
+                    + (f" With the top {len(cf)} back to normal, the day would have closed near {cf[-1]['oee']:.1f}%." if cf else ""))
+        if scope == "Plant":
+            fallback = fallback.replace("plant ran", "the plant ran", 1)
+    else:
+        fallback = (f"On {target:%d %b}, {scope} ran at {tgt['oee']*100:.1f}% — better than its normal {base['oee']*100:.1f}%.")
     narrative, mode = polish("You are a lean manufacturing analyst explaining an OEE drop to a plant head in 3-4 sentences.",
                              facts, fallback)
     return {"scope": scope, "machine_no": machine, "target": {"date": target.isoformat(), "oee": round(tgt["oee"], 4),

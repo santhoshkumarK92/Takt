@@ -221,6 +221,12 @@ def copilot(question: str, machine: str | None = None) -> dict:
                           "or 'spindle overheating'.", "matches": [], "mode": "engine"}
     v /= np.linalg.norm(v)
     sims = M @ v
+    if not machine:                                    # "MFA-1 hydraulic leak" -> lean towards that press's own history
+        try:
+            from .ask import _machine_in
+            machine = _machine_in(question)
+        except Exception:  # noqa: BLE001
+            machine = None
     if machine:
         sims = sims + np.where(b.machine_no.values == machine, 0.15, 0)
     idx = [i for i in np.argsort(-sims)[:6] if sims[i] > 0.12]
@@ -232,13 +238,17 @@ def copilot(question: str, machine: str | None = None) -> dict:
                for i, r in zip(idx, hits.itertuples())]
     if not matches:
         return {"answer": "No similar breakdown in the log yet.", "matches": [], "mode": "engine"}
-    fixes = Counter(m["fix"] for m in matches if not re.search("analysis", m["fix"], re.I))
+    real = [m for m in matches if m["fix"] and not re.search(r"analysis|^-+$|^na$|^nil$|^none$", m["fix"], re.I)]
+    fixes = Counter(m["fix"] for m in real)
     top_fix, n_fix = fixes.most_common(1)[0] if fixes else ("no repeat fix recorded", 0)
     avg_h = float(np.mean([m["hours"] for m in matches]))
-    facts = (f"Question: {question}. {len(matches)} similar past breakdowns. Most common fix: '{top_fix}' ({n_fix} of {len(matches)}). "
-             f"Average time to fix {avg_h:.1f} h. Cases: " + "; ".join(f"{m['date']} {m['short']}: {m['problem']} -> {m['fix']} ({m['hours']} h)" for m in matches[:4]))
-    fallback = (f"Last {len(matches)} similar cases: the fix that worked most often was \"{top_fix}\" "
-                f"({n_fix} of {len(matches)}), average {avg_h:.1f} h to restore. Check that first.")
+    where = f" on {store.mname(machine)}" if machine and machine in store.machine_index.index else ""
+    lead = (f"\"{top_fix}\" fixed it {n_fix} times out of {len(matches)} similar cases" if n_fix > 1 else
+            f"The closest case was fixed by \"{real[0]['fix']}\" ({real[0]['short']}, {real[0]['date']})" if real else
+            "None of the similar cases has a clear fix written down")
+    facts = (f"Question: {question}. {len(matches)} similar past breakdowns{where}. {lead}. "
+             f"Average time to restore {avg_h:.1f} h. Cases: " + "; ".join(f"{m['date']} {m['short']}: {m['problem']} -> {m['fix']} ({m['hours']} h)" for m in matches[:4]))
+    fallback = f"{lead}; they took {avg_h:.1f} h on average to restore. Check that first."
     text, mode = polish("You are a maintenance copilot. Tell the technician what fixed this last time and what to check first, "
                         "in 2-3 short sentences.", facts, fallback)
     return {"answer": text, "matches": matches, "top_fix": top_fix, "avg_hours": round(avg_h, 1), "mode": mode}

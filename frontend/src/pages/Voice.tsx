@@ -22,19 +22,50 @@ function speak(text: string, lang: string) {
   } catch { /* no TTS */ }
 }
 
-const LANGS = [
-  { code: "kn-IN", label: "ಕನ್ನಡ Kannada", examples: ["MFA-1 ಪಂಚ್ ಮುರಿದಿದೆ ಇಪ್ಪತ್ತು ನಿಮಿಷ", "650 ton coil loading ಮೂವತ್ತು ನಿಮಿಷ"] },
-  { code: "hi-IN", label: "हिन्दी Hindi", examples: ["GKP पंच टूट गया बीस मिनट", "Doosan-2 मटेरियल नहीं चालीस मिनट"] },
-  { code: "mr-IN", label: "मराठी Marathi", examples: ["MFA-2 पंच तुटला पंधरा मिनिट", "Seyi coil loading 25 min"] },
-  { code: "ta-IN", label: "தமிழ் Tamil", examples: ["MFA-1 பஞ்ச் உடைந்தது இருபது நிமிடம்", "Schmid coil loading 30 min"] },
-  { code: "en-IN", label: "English", examples: ["MFA-1 punch broken 20 minutes", "650 ton slow speed 15 min", "Setting scrap 12 pieces on MFA-2"] },
+/* One language per KERN LIEBERS site language. `site` is what the presenter points at: "this is how Schramberg would log it". */
+type Lang = { code: string; native: string; name: string; site: string; examples: string[] };
+const REGIONS: { key: string; label: string; langs: Lang[] }[] = [
+  { key: "in", label: "India", langs: [
+    { code: "kn-IN", native: "ಕನ್ನಡ", name: "Kannada", site: "Tumkur", examples: ["MFA-1 ಪಂಚ್ ಮುರಿದಿದೆ ಇಪ್ಪತ್ತು ನಿಮಿಷ", "650 ton coil loading ಮೂವತ್ತು ನಿಮಿಷ"] },
+    { code: "mr-IN", native: "मराठी", name: "Marathi", site: "Pune", examples: ["MFA-2 पंच तुटला पंधरा मिनिट", "Seyi coil loading 25 min"] },
+    { code: "hi-IN", native: "हिन्दी", name: "Hindi", site: "India", examples: ["GKP पंच टूट गया बीस मिनट", "Doosan-2 मटेरियल नहीं चालीस मिनट"] },
+    { code: "ta-IN", native: "தமிழ்", name: "Tamil", site: "India", examples: ["MFA-1 பஞ்ச் உடைந்தது இருபது நிமிடம்", "Schmid coil loading 30 min"] },
+    { code: "en-IN", native: "English", name: "English", site: "India", examples: ["MFA-1 punch broken 20 minutes", "650 ton slow speed 15 min", "Setting scrap 12 pieces on MFA-2"] },
+  ] },
+  { key: "eu", label: "Europe", langs: [
+    { code: "de-DE", native: "Deutsch", name: "German", site: "Schramberg-Sulgen · Augsburg · Schwabmünchen", examples: ["MFA-1 Stempelbruch 20 Minuten", "Coilwechsel an der GKP 30 Minuten", "Einrichtausschuss 12 Stück an MFA-2"] },
+    { code: "fr-CH", native: "Français", name: "French", site: "Switzerland", examples: ["MFA-1 poinçon cassé 25 minutes", "GKP pas de matière 40 minutes"] },
+    { code: "it-IT", native: "Italiano", name: "Italian", site: "Turin", examples: ["MFA-1 punzone rotto 15 minuti", "GKP scarto di attrezzaggio 8 pezzi"] },
+    { code: "es-ES", native: "Español", name: "Spanish", site: "Spain", examples: ["MFA-1 punzón roto 20 minutos", "GKP cambio de bobina 35 minutos"] },
+    { code: "pt-PT", native: "Português", name: "Portuguese", site: "Porto", examples: ["MFA-1 punção partido 20 minutos", "GKP sem material 30 minutos"] },
+    { code: "ro-RO", native: "Română", name: "Romanian", site: "Bucharest", examples: ["MFA-1 poanson rupt 20 minute", "GKP lipsă material 30 minute"] },
+    { code: "cs-CZ", native: "Čeština", name: "Czech", site: "Czech Republic", examples: ["MFA-1 zlomený razník 20 minut", "GKP výměna svitku 30 minut"] },
+    { code: "pl-PL", native: "Polski", name: "Polish", site: "Poland", examples: ["MFA-1 złamany stempel 20 minut", "GKP brak materiału 30 minut"] },
+    { code: "et-EE", native: "Eesti", name: "Estonian", site: "Estonia", examples: ["MFA-1 stants katki 20 minutit", "GKP materjal puudub 30 minutit"] },
+    { code: "ru-RU", native: "Русский", name: "Russian", site: "Russia", examples: ["MFA-1 сломался пуансон 20 минут", "GKP переналадка 50 минут"] },
+    { code: "en-GB", native: "English", name: "English", site: "United Kingdom", examples: ["MFA-1 punch broken 20 minutes", "GKP no material 30 minutes"] },
+  ] },
+  { key: "am", label: "Americas", langs: [
+    { code: "en-US", native: "English", name: "English", site: "Toledo, Ohio", examples: ["MFA-1 punch broken 20 minutes", "GKP coil loading 30 minutes"] },
+    { code: "es-MX", native: "Español (MX)", name: "Spanish", site: "Monterrey", examples: ["MFA-1 punzón roto 20 minutos", "GKP cambio de bobina 35 minutos"] },
+  ] },
+  { key: "as", label: "Asia & Africa", langs: [
+    { code: "zh-CN", native: "中文", name: "Chinese", site: "Taicang · Tianjin · Guangzhou", examples: ["MFA-1冲头断了20分钟", "GKP换卷30分钟"] },
+    { code: "ja-JP", native: "日本語", name: "Japanese", site: "Japan", examples: ["MFA-1 パンチ折れ 20分", "GKP 段取り不良 10個"] },
+    { code: "ko-KR", native: "한국어", name: "Korean", site: "Korea", examples: ["MFA-1 펀치 파손 20분", "GKP 코일 교체 30분"] },
+    { code: "th-TH", native: "ไทย", name: "Thai", site: "Thailand", examples: ["MFA-1 พันช์หัก 20 นาที", "GKP ของเสีย 6 ชิ้น"] },
+    { code: "en-ZA", native: "English", name: "English", site: "Cape Town", examples: ["MFA-1 punch broken 20 minutes", "GKP slow speed 15 minutes"] },
+  ] },
 ];
+const ALL_LANGS = REGIONS.flatMap((r) => r.langs);
+const regionOf = (code: string) => REGIONS.find((r) => r.langs.some((l) => l.code === code))?.key ?? "in";
 
 export default function Voice(_: PageProps) {
   const nudges = useApi<any[]>("/api/voice/nudges");
   const meta = useApi<any>("/api/meta");
   const recent = useApi<any[]>("/api/voice/recent");
   const [lang, setLang] = useState("kn-IN");
+  const [region, setRegion] = useState(regionOf("kn-IN"));
   const [text, setText] = useState("");
   const [live, setLive] = useState(false);
   const [res, setRes] = useState<any>(null);
@@ -87,14 +118,29 @@ export default function Voice(_: PageProps) {
   };
 
   const machines = (meta.data?.machines ?? []);
-  const L = LANGS.find((l) => l.code === lang)!;
+  const L = ALL_LANGS.find((l) => l.code === lang) ?? ALL_LANGS[0];
+  const pick = (code: string) => { if (live) rec.current?.stop(); setLang(code); setRes(null); setText(""); setSaved(null); };
   return (
     <>
     <ChapterIntro kicker="Chapter 4 · Act — the loop closes on the floor" />
     <div className="grid g-main-r" data-story="voice">
       <Card title="Speak a loss" sub="Hands-free logging for operators — closes the gap of uncoded entries" icon="mic">
-        <div className="pill-list" style={{ justifyContent: "center" }}>
-          {LANGS.map((l) => <span key={l.code} className={`pill ${lang === l.code ? "on" : ""}`} onClick={() => setLang(l.code)}>{l.label}</span>)}
+        <div className="vl">
+          <div className="seg vl-regions" role="tablist">
+            {REGIONS.map((r) => (
+              <button key={r.key} className={region === r.key ? "on" : ""} onClick={() => setRegion(r.key)} role="tab" aria-selected={region === r.key}>
+                {r.label}{regionOf(lang) === r.key && region !== r.key ? " •" : ""}
+              </button>
+            ))}
+          </div>
+          <div className="vl-langs">
+            {REGIONS.find((r) => r.key === region)!.langs.map((l) => (
+              <button key={l.code} className={`vl-lang ${lang === l.code ? "on" : ""}`} onClick={() => pick(l.code)} title={`${l.name} · ${l.site}`}>
+                <b>{l.native}</b><small>{l.site}</small>
+              </button>
+            ))}
+          </div>
+          <div className="vl-now"><Icon name="mic" size={12} /> Listening in <b>{L.native}</b>{L.native !== L.name ? ` (${L.name})` : ""} · {L.site} · {ALL_LANGS.length} languages across the KERN LIEBERS network</div>
         </div>
         <div className={`orb-wrap ${live ? "live" : ""}`}>
           <span className="ring" /><span className="ring" /><span className="ring" />
@@ -110,7 +156,7 @@ export default function Voice(_: PageProps) {
           <input className="input" value={text} placeholder="…or type what the operator said" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && parse(text)} />
           <button className="btn btn-primary" onClick={() => parse(text)} disabled={busy}><Icon name="spark" size={14} /> Understand</button>
         </div>
-        <div className="muted" style={{ fontSize: 11.5, margin: "12px 0 6px" }}>Try in {L.label.split(" ").slice(-1)[0]}:</div>
+        <div className="muted" style={{ fontSize: 11.5, margin: "12px 0 6px" }}>Try in {L.name}:</div>
         <div className="pill-list">{L.examples.map((e) => <span key={e} className="pill" onClick={() => { setText(e); parse(e); }}>{e}</span>)}</div>
       </Card>
 
