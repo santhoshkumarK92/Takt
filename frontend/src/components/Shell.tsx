@@ -18,7 +18,7 @@ export const CHAPTERS: Chapter[] = [
 ];
 
 export const PAGES: { key: PageKey; label: string; icon: string; chapter: string; title: string; sub: string; tag?: string }[] = [
-  { key: "command", label: "Morning Brief", icon: "command", chapter: "pulse", title: "Morning Brief", sub: "Your personal assistant: what went well, what needs you, and what KERNEL is watching" },
+  { key: "command", label: "Morning Brief", icon: "command", chapter: "pulse", title: "Morning Brief", sub: "Your personal assistant: what went well, what needs you, and what KERNEL AI is watching" },
   { key: "oee", label: "Machine OEE", icon: "gauge", chapter: "pulse", title: "Shop Floor", sub: "Plant Replay, machine OEE and the speed loss nobody logs" },
   { key: "losses", label: "Loss Analysis", icon: "spark", chapter: "diagnose", title: "Why-Engine", sub: "Causes, counterfactuals and peer twins — not more charts", tag: "AI" },
   { key: "breakdowns", label: "Breakdowns", icon: "wrench", chapter: "diagnose", title: "Maintenance Intelligence", sub: "Fix Library and technician copilot, learned from 222 breakdowns", tag: "AI" },
@@ -28,9 +28,9 @@ export const PAGES: { key: PageKey; label: string; icon: string; chapter: string
   { key: "capacity", label: "Capacity What-If", icon: "layers", chapter: "foresee", title: "Capacity", sub: "Ask a what-if in plain English — the optimiser finds the cheapest plan" },
   { key: "inventory", label: "Coil Inventory", icon: "box", chapter: "foresee", title: "Coil & Raw Material", sub: "Monte Carlo stock-out risk, cash locked in coil, supplier reliability" },
   { key: "council", label: "Agent Council", icon: "agents", chapter: "act", title: "Agent Council", sub: "Five agents negotiate tomorrow's plan — and act once you approve", tag: "Agents" },
-  { key: "voice", label: "Speak-to-Log", icon: "mic", chapter: "act", title: "Speak-to-Log", sub: "Operators log losses by voice — KERNEL answers back in their language" },
-  { key: "ask", label: "Ask KERNEL", icon: "chat", chapter: "act", title: "Ask KERNEL", sub: "Plain-English questions over plant data — with its work shown", tag: "AI" },
-  { key: "impact", label: "Impact Ledger", icon: "target", chapter: "prove", title: "Impact Ledger", sub: "What KERNEL found, what was actioned, and how each action will be proven" },
+  { key: "voice", label: "Speak-to-Log", icon: "mic", chapter: "act", title: "Speak-to-Log", sub: "Operators log losses by voice — KERNEL AI answers back in their language" },
+  { key: "ask", label: "Ask KERNEL AI", icon: "chat", chapter: "act", title: "Ask KERNEL AI", sub: "Plain-English questions over plant data — with its work shown", tag: "AI" },
+  { key: "impact", label: "Impact Ledger", icon: "target", chapter: "prove", title: "Impact Ledger", sub: "What KERNEL AI found, what was actioned, and how each action will be proven" },
   { key: "trust", label: "Trust Center", icon: "shield", chapter: "prove", title: "Trust Center", sub: "Data provenance, model cards, guardrails and agent autonomy" },
 ];
 
@@ -139,7 +139,7 @@ function Palette({ user, go, close }: { user: User; go: (p: PageKey, params?: Re
   useEffect(() => ref.current?.focus(), []);
   const pages = useMemo(() => PAGES.filter((p) => user.pages.includes(p.key) && (p.label + p.sub).toLowerCase().includes(q.toLowerCase())), [q, user]);
   const opts: { label: string; icon: string; run: () => void; hint?: string }[] = [
-    ...(q.trim().length > 3 && user.pages.includes("ask") ? [{ label: `Ask KERNEL: “${q}”`, icon: "spark", hint: "AI", run: () => go("ask", { q }) }] : []),
+    ...(q.trim().length > 3 && user.pages.includes("ask") ? [{ label: `Ask KERNEL AI: “${q}”`, icon: "spark", hint: "AI", run: () => go("ask", { q }) }] : []),
     ...pages.map((p) => ({ label: p.label, icon: p.icon, hint: chapterOf(p.key).label, run: () => go(p.key) })),
   ];
   return (

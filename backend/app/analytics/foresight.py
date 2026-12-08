@@ -14,7 +14,7 @@ from ..llm import polish
 from ..store import store
 from .common import memo
 
-MARGIN = 0.30          # contribution margin used everywhere in KERNEL (store.value_per_min uses the same)
+MARGIN = 0.30          # contribution margin used everywhere in KERNEL AI (store.value_per_min uses the same)
 
 
 # ============================================================================ Tool Life

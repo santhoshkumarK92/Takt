@@ -32,7 +32,7 @@ async function downloadDoc(doc: any) {
 }
 
 const ROUTE: Record<string, { l: string; ic: string }> = {
-  engine: { l: "KERNEL analytics engine", ic: "cpu" }, "text-to-sql": { l: "SQL on the plant data", ic: "database" },
+  engine: { l: "KERNEL AI analytics engine", ic: "cpu" }, "text-to-sql": { l: "SQL on the plant data", ic: "database" },
   "tool-life-model": { l: "Tool-life model", ic: "tool" }, "forecast-model": { l: "Forecast model", ic: "trend" },
   "why-engine": { l: "Why-Engine", ic: "spark" }, "capacity-model": { l: "Capacity model", ic: "factory" },
   "inventory-model": { l: "Inventory model", ic: "coil" }, "agent-action": { l: "Agent · drafted for approval", ic: "agents" },
@@ -86,7 +86,7 @@ function CopyBtn({ text, label = "Copy", showLabel = false }: { text: () => stri
 }
 
 function Thinking() {
-  return <div className="ak-dots" role="status" aria-label="KERNEL is thinking"><i /><i /><i /></div>;
+  return <div className="ak-dots" role="status" aria-label="KERNEL AI is thinking"><i /><i /><i /></div>;
 }
 
 function Chat({ initial, email, role, roleName }: { initial?: string; email: string; role?: string; roleName?: string }) {
@@ -238,7 +238,7 @@ function Chat({ initial, email, role, roleName }: { initial?: string; email: str
             <div className="ak-hello">
               <div className="ak-orb"><Icon name="spark" size={24} /></div>
               <h2>Good to see you{roleName ? `, ${roleName}` : ""}.</h2>
-              <p>Ask about the plant, tell KERNEL what to do, or have it write a PDF or Excel file.<br />Pick any idea — it lands in the box so you can change it before sending.</p>
+              <p>Ask about the plant, tell KERNEL AI what to do, or have it write a PDF or Excel file.<br />Pick any idea — it lands in the box so you can change it before sending.</p>
               <div className="ak-ideas">
                 {(lib?.mine ?? []).slice(0, 6).map((x: any) => (
                   <button key={x.q} type="button" className={`ak-idea k-${x.kind}`} onClick={() => send(x.q)} disabled={busy}>
@@ -301,7 +301,7 @@ function Chat({ initial, email, role, roleName }: { initial?: string; email: str
           <div className={`ak-box ${isAct ? "act" : ""}`}>
             <span className="ak-mode">{isDoc ? <><Icon name="layers" size={12} /> Document</> : isAct ? <><Icon name="agents" size={12} /> Act</> : <><Icon name="search" size={12} /> Ask</>}</span>
             <textarea ref={input} rows={1} className="composer-input" value={q} onChange={(e) => setQ(e.target.value)}
-              placeholder={quote ? "Ask about the selected text…" : items.length ? "Follow up, tell KERNEL what to do, or ask for a PDF / Excel…" : "Ask a question, give an instruction, or ask for a document…"}
+              placeholder={quote ? "Ask about the selected text…" : items.length ? "Follow up, tell KERNEL AI what to do, or ask for a PDF / Excel…" : "Ask a question, give an instruction, or ask for a document…"}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q, { quote }); } }} />
             <button type="submit" className="ak-send" disabled={busy || !q.trim()} aria-label="Send"><Icon name={isAct ? "agents" : "send"} size={15} /></button>
           </div>
@@ -431,7 +431,7 @@ function ActionDraft({ a, onPatch }: { a: any; onPatch: (fn: (a: any) => any) =>
       </div>
       <div className="ak-draft-b">
         <div>
-          <div className="ak-lbl">Why KERNEL proposes it</div>
+          <div className="ak-lbl">Why KERNEL AI proposes it</div>
           <ul className="ak-ev">
             {p.evidence.map((e: string, i: number) => <li key={i}><Icon name="check" size={12} /><span>{e}</span></li>)}
           </ul>
@@ -537,7 +537,7 @@ function Answer({ a, q, last, busy, onAsk, onPatch }: { a: any; q: string; last:
         {a.route !== "agent-action" && <ExportBtns a={a} q={q} onPatch={onPatch} />}
         {a.sql && (
           <details className="sql-box">
-            <summary><Icon name="database" size={12} /> The SQL KERNEL ran</summary>
+            <summary><Icon name="database" size={12} /> The SQL KERNEL AI ran</summary>
             <pre>{a.sql}</pre>
           </details>
         )}

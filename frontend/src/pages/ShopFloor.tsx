@@ -26,9 +26,9 @@ export default function ShopFloor({ go, params }: PageProps) {
   const [focus, setFocus] = useState<Focus>(null);
   useEffect(() => { if (params.machine) setSel(params.machine); }, [params.machine]);
 
-  // the story panel opens on the most unusual shift KERNEL found
+  // the story panel opens on the most unusual shift KERNEL AI found
   const first = s?.anomalies?.[0];
-  const current: Focus = focus ?? (first ? { machine: first.machine_no, date: first.date, shift: first.shift, why: "KERNEL noticed" } : {});
+  const current: Focus = focus ?? (first ? { machine: first.machine_no, date: first.date, shift: first.shift, why: "KERNEL AI noticed" } : {});
 
   if (error && !s) return <Card><p>Shop Floor could not load. <button className="btn btn-sm" onClick={reload}>Try again</button></p></Card>;
   if (!s) return <><ChapterIntro kicker="Chapter 1 · Pulse" /><Loading rows={4} h={220} /></>;
@@ -260,7 +260,7 @@ function ShiftStory({ focus, anomalies, onPick, onOpen, go }: { focus: Focus; an
         <div className="sf-others">
           <span className="sf-story-k">Other unusual shifts</span>
           {others.map((a) => (
-            <button key={a.machine_no + a.date + a.shift} onClick={() => onPick({ machine: a.machine_no, date: a.date, shift: a.shift, why: "KERNEL noticed" })}>
+            <button key={a.machine_no + a.date + a.shift} onClick={() => onPick({ machine: a.machine_no, date: a.date, shift: a.shift, why: "KERNEL AI noticed" })}>
               <span className="sf-pin sm">!</span><b>{a.short}</b><span>{a.label}</span><em>{pct(a.oee, 0)} vs {pct(a.normal, 0)}</em>
             </button>
           ))}

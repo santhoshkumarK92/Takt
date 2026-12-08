@@ -661,7 +661,7 @@ def coil_expedite_note(material: str, user=Depends(require("inventory"))):
     return foresight.expedite_note(material)
 
 
-# ---------------------------------------------------------------------------- Ask KERNEL: library + documents
+# ---------------------------------------------------------------------------- Ask KERNEL AI: library + documents
 class ExportIn(BaseModel):
     answer: dict
     question: str = ""
@@ -676,7 +676,7 @@ def ask_library(user=Depends(require("ask"))):
 
 @router.post("/ask/export")
 def ask_export(body: ExportIn, user=Depends(require("ask"))):
-    """Any Ask KERNEL answer as a PDF or Excel file (logged as a document action)."""
+    """Any Ask KERNEL AI answer as a PDF or Excel file (logged as a document action)."""
     fmt = "xlsx" if body.format.lower() in ("xlsx", "excel") else "pdf"
     doc = reports.build_answer(body.answer, body.question, fmt)
     pdate = (store.window[1] + dt.timedelta(days=1)).isoformat()
@@ -693,7 +693,7 @@ def report_file(fid: str, user=Depends(require("ask"))):
     from fastapi.responses import FileResponse
     meta = reports.file_of(fid)
     if not meta:
-        raise HTTPException(404, "This document has expired — ask KERNEL to make it again.")
+        raise HTTPException(404, "This document has expired — ask KERNEL AI to make it again.")
     media = "application/pdf" if meta["format"] == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     return FileResponse(meta["path"], media_type=media, filename=meta["filename"])
 

@@ -208,7 +208,7 @@ def _chronos(y, months, h):
     return q[0, :, 0].numpy()
 
 
-MODELS = [("Seasonal regression", "seasonal_reg", _seasonal_reg, "OLS trend on de-seasonalised demand × monthly index (the original KERNEL model)"),
+MODELS = [("Seasonal regression", "seasonal_reg", _seasonal_reg, "OLS trend on de-seasonalised demand × monthly index (the original KERNEL AI model)"),
           ("Holt-Winters", "holt_winters", _holt_winters, "Triple exponential smoothing: level, trend and season updated every month"),
           ("Seasonal naive", "snaive", _snaive, "Same month last year — the benchmark every model must beat"),
           ("Croston-TSB", "croston", _croston_tsb, "Built for intermittent demand (spare parts, low-runners)"),

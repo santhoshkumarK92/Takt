@@ -9,7 +9,7 @@ import { Sankey } from "../components/story-ui";
 import { Icon } from "../components/Icon";
 import type { PageKey } from "../components/Shell";
 
-/* Morning Brief as "The KERNEL Times": one edition per role, laid out as a newspaper front page.
+/* Morning Brief as "The KERN LIEBERS Times": one edition per role, laid out as a newspaper front page.
 
    ┌──────────────────────────── masthead ────────────────────────────┐
    │ LEAD STORY (headline)                     │ YOUR DECISIONS TODAY   │
@@ -17,7 +17,7 @@ import type { PageKey } from "../components/Shell";
    │              │ GOOD NEWS (bright spots)   │                        │
    ├───────────── IN FIGURES (four numbers, ruled) ───────────────────┤
    │ MAIN CHART (role's own picture)           │ FORECAST · 72 HOURS    │
-   ├─────────────────────────── ASK KERNEL ───────────────────────────┤
+   ├─────────────────────────── ASK KERNEL AI ───────────────────────────┤
 
    Every fact has one home: the dial owns its metric, the paragraph only explains the dial and the opportunity,
    figures never repeat the dial, and the forecast never repeats a decision. Money is value to win back.
@@ -90,7 +90,7 @@ export default function Brief({ go, user }: PageProps) {
                 </figure>
               )}
               <div className="kt-copy">
-                <p className="kt-byline">From the KERNEL desk <AiChip mode={b.headline?.mode} /></p>
+                <p className="kt-byline">From the KERNEL AI desk <AiChip mode={b.headline?.mode} /></p>
                 <p className="kt-para">{b.headline?.text}</p>
                 {(b.bright ?? []).length > 0 && (
                   <>
@@ -121,7 +121,7 @@ export default function Brief({ go, user }: PageProps) {
                 const doc = st?.doc ?? nd.done?.doc_no;
                 return (
                   <li key={nd.key} className={doc ? "is-signed" : ""} style={{ ["--ac" as any]: nd.agent?.color ?? "#3080C3", ...d(i) }}>
-                    <div className="kt-dl-top"><span className="kt-dl-ag">{nd.agent?.name ?? "KERNEL"}</span><b className="kt-dl-v">{nd.value}</b></div>
+                    <div className="kt-dl-top"><span className="kt-dl-ag">{nd.agent?.name ?? "KERNEL AI"}</span><b className="kt-dl-v">{nd.value}</b></div>
                     <button className="kt-dl-t" onClick={() => open(nd.page, nd.params)}>{nd.title}</button>
                     <span className="kt-dl-why">{nd.link ? nd.where : nd.evidence}</span>
                     <div className="kt-dl-f">
@@ -160,7 +160,7 @@ export default function Brief({ go, user }: PageProps) {
           {forecast.length > 0 && (
             <aside className="kt-col kt-rule">
               <span className="kt-colh">Forecast · next 72 hours</span>
-              <p className="kt-colsub">What KERNEL is keeping an eye on for you</p>
+              <p className="kt-colsub">What KERNEL AI is keeping an eye on for you</p>
               <ul className="kt-flist">
                 {forecast.map((r: any, i: number) => (
                   <li key={i} style={d(i)}>
@@ -192,7 +192,7 @@ function Masthead({ b, user }: { b: any; user: User }) {
     const ss = window.speechSynthesis;
     if (!ss || !text) return;
     if (speaking) { ss.cancel(); setSpeaking(false); return; }
-    const u = new SpeechSynthesisUtterance(`${greet()}, ${user.role_name}. Here is your edition of the KERNEL Times. ${text}`);
+    const u = new SpeechSynthesisUtterance(`${greet()}, ${user.role_name}. Here is your edition of the KERN LIEBERS Times. ${text}`);
     const v = ss.getVoices().find((x) => x.lang === "en-IN") ?? ss.getVoices().find((x) => x.lang.startsWith("en"));
     if (v) u.voice = v;
     u.rate = 1.02;
@@ -212,9 +212,9 @@ function Masthead({ b, user }: { b: any; user: User }) {
           </button>
         </span>
       </div>
-      <div className="kt-title" aria-label="The KERNEL Times">
+      <div className="kt-title" aria-label="The KERN LIEBERS Times">
         <span className="kt-title-the">The</span>
-        <span className="kt-title-w">{"KERNeL".split("").map((c, i) => <span key={i} style={{ animationDelay: `${120 + i * 60}ms` }}>{c}</span>)}</span>
+        <span className="kt-title-w">{"KERN LIEBERS".split("").map((c, i, arr) => <span key={i} style={{ animationDelay: `${120 + i * 45}ms`, backgroundPosition: `${Math.round((i / (arr.length - 1)) * 100)}% 0` }}>{c === " " ? " " : c}</span>)}</span>
         <span className="kt-title-w2">Times</span>
       </div>
       <div className="kt-mast-bot">
@@ -359,10 +359,10 @@ function AskBox({ asks, canAsk, go }: { asks: string[]; canAsk: boolean; go: Pag
   return (
     <div className="kt-row kt-askrow">
       <div className="kt-letters">
-        <span className="kt-colh">Ask KERNEL</span>
+        <span className="kt-colh">Ask KERNEL AI</span>
         <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) go("ask", { q: q.trim() }); }}>
           <Icon name="chat" size={16} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={asks[0] ?? "Ask about your plant"} aria-label="Ask KERNEL" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={asks[0] ?? "Ask about your plant"} aria-label="Ask KERNEL AI" />
           <button className="btn btn-primary btn-sm" type="submit">Ask <Icon name="send" size={12} /></button>
         </form>
         <div className="kt-asks">{asks.map((a) => <button key={a} onClick={() => go("ask", { q: a })}>{a}</button>)}</div>

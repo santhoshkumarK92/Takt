@@ -1,4 +1,4 @@
-"""Ask KERNEL — plain-English questions over the plant data.
+"""Ask KERNEL AI — plain-English questions over the plant data.
 
 Route 1 (models):  forecast / why / capacity / tool-life questions go to the deterministic models.
 Route 2 (GPT-4.1): text-to-SQL on Neon (read-only transaction, SELECT-only guard, 8 s timeout, LIMIT 200),
@@ -445,7 +445,7 @@ def _ask(question: str) -> dict:
         out["mode"] = "engine"
         return out
     plan = chat_json([
-        {"role": "system", "content": "You are KERNEL, a manufacturing data analyst. Write ONE PostgreSQL SELECT for the question. "
+        {"role": "system", "content": "You are KERNEL AI, a manufacturing data analyst. Write ONE PostgreSQL SELECT for the question. "
                                       "Return JSON {\"sql\": str, \"title\": str, \"chart\": {\"type\": \"bar\"|\"line\"|\"none\", \"x\": str, \"y\": [str]}}.\n" + SCHEMA_DOC},
         {"role": "user", "content": question},
     ], max_tokens=600)
@@ -480,7 +480,7 @@ TERMS = (
 )
 
 COMPOSE_PROMPT = (
-    "You design the answer screen of KERNEL, a plant-data assistant for KERN LIEBERS India. Readers are plant managers and "
+    "You design the answer screen of KERNEL AI, a plant-data assistant for KERN LIEBERS India. Readers are plant managers and "
     "shop-floor staff with no data background. Choose the clearest combination of UI blocks for THIS question and data. "
     "Return JSON {\"blocks\": [...], \"followups\": [string, string, string]}. Block types:\n"
     "- {\"type\":\"summary\",\"text\":str}  one-sentence direct answer. Always first.\n"
@@ -617,7 +617,7 @@ def contextualize(question: str, history: list[dict] | None) -> str:
     if not (FOLLOWUP_HINT.search(question) or len(question.split()) <= 4):
         return question
     if settings.llm_enabled:
-        convo = "\n".join(f"User: {h['q']}\nKERNEL: {str(h.get('a') or '')[:500]}" for h in hist)
+        convo = "\n".join(f"User: {h['q']}\nKERNEL AI: {str(h.get('a') or '')[:500]}" for h in hist)
         res = chat_json([
             {"role": "system", "content": "Rewrite the user's latest message as ONE standalone question for a plant-data assistant, "
              "filling in missing references (machine names, dates, shifts, metrics, customers) from the conversation. "

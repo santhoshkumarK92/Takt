@@ -55,7 +55,7 @@ export default function Quality(props: PageProps) {
 
       {key && (
         <Card title={<Step n={4} tags={["ml", "ai", "agent"]}>Before the next setup</Step>}
-          sub="Pick the press and part. KERNEL shows the best recipe, flags only what left the best range, and predicts the setting scrap of the plan before anyone starts."
+          sub="Pick the press and part. KERNEL AI shows the best recipe, flags only what left the best range, and predicts the setting scrap of the plan before anyone starts."
           right={<HowCalc card="preflight" go={go} />}>
           <Recipe groups={s.groups} k={key} onPick={setPick} model={s.model} role={props.user.role} />
         </Card>
@@ -212,7 +212,7 @@ function Recipe({ groups, k, onPick, model, role }: { groups: any[]; k: string; 
             )}
           </div>
         ) : pf && !pf.ok ? <div className="empty">{pf.message}</div> : (
-          <div className="q-pf idle"><Icon name="target" size={22} /><p>Change the plan on the left, then run the pre-flight check. KERNEL predicts the setting scrap from {model.n} past setups.</p></div>
+          <div className="q-pf idle"><Icon name="target" size={22} /><p>Change the plan on the left, then run the pre-flight check. KERNEL AI predicts the setting scrap from {model.n} past setups.</p></div>
         )}
         {r?.ok && (
           <div className="col" style={{ gap: 8, marginTop: 12 }}>

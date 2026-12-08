@@ -53,7 +53,7 @@ def fetch_one(sql: str, params: Any = None):
 
 
 def query_readonly(sql: str, limit_ms: int = 8000) -> pd.DataFrame:
-    """Used by Ask KERNEL text-to-SQL: read-only transaction + statement timeout."""
+    """Used by Ask KERNEL AI text-to-SQL: read-only transaction + statement timeout."""
     with conn() as c:
         c.autocommit = False
         try:

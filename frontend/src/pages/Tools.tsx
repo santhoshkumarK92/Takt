@@ -19,7 +19,7 @@ export default function Tools({ go }: PageProps) {
               <div className="grow" style={{ minWidth: "min(100%, 300px)" }}>
                 <div className="row wrap" style={{ gap: 8, marginBottom: 6 }}><span className="ai-chip"><span className="spark-dot" /> Weibull wear-out model · β = {d.model.beta}</span></div>
                 <div style={{ fontSize: 14.5, lineHeight: 1.55 }}>
-                  No vibration sensors needed. KERNEL counts strokes on every press (SPM × run time), learns how many strokes a punch survives
+                  No vibration sensors needed. KERNEL AI counts strokes on every press (SPM × run time), learns how many strokes a punch survives
                   between <b>T01 Punch broken</b> episodes, and turns "strokes since the last break" into the probability of a break in the next shift.
                 </div>
               </div>
@@ -65,7 +65,7 @@ export default function Tools({ go }: PageProps) {
                 <div className="col" style={{ gap: 12 }}>
                   <div style={{ fontSize: 14, lineHeight: 1.55 }}>
                     {m.status === "ok"
-                      ? <>Punch on <b>{m.short}</b> is healthy: {pct(m.prob_next_shift, 0)} break risk next shift. Keep running; KERNEL re-scores every shift.</>
+                      ? <>Punch on <b>{m.short}</b> is healthy: {pct(m.prob_next_shift, 0)} break risk next shift. Keep running; KERNEL AI re-scores every shift.</>
                       : <>Plan a <b>punch regrind on {m.short} in {m.suggested_shift}</b>. It has run <b>{compact(m.strokes_since_last)}</b> strokes against a learned life of <b>{compact(m.mean_life_strokes)}</b> — a <b>{pct(m.prob_next_shift, 0)}</b> chance of breaking next shift ({pct(m.prob_24h, 0)} within 24h). A break here has cost <b>{num(m.mean_break_min)} min</b> on average plus setting scrap.</>}
                   </div>
                   <div className="row wrap">

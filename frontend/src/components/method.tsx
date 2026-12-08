@@ -12,7 +12,7 @@ import { Icon } from "./Icon";
 export type Method = "ai" | "ml" | "analytics" | "optimiser" | "simulation" | "rules" | "agent";
 
 const META: Record<Method, { l: string; t: string }> = {
-  ai: { l: "AI", t: "GPT-4.1 writes the sentence from numbers KERNEL calculated. It adds no numbers of its own." },
+  ai: { l: "AI", t: "GPT-4.1 writes the sentence from numbers KERNEL AI calculated. It adds no numbers of its own." },
   ml: { l: "ML", t: "A model learned from this plant's own history." },
   analytics: { l: "Analytics", t: "Straight calculation on the logged data — no model involved." },
   optimiser: { l: "Optimiser", t: "A solver tries every combination and picks the cheapest one that works." },

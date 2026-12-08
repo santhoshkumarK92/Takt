@@ -1,4 +1,4 @@
-"""My Brief: the Morning Brief as "The KERNEL Times", one edition per role.
+"""My Brief: the Morning Brief as "The KERN LIEBERS Times", one edition per role.
 
 Every role reads the same six sections, each filled with that role's own content:
   lead      : the lead story (their best bright spot) and an editor's note: what went well first,
@@ -200,7 +200,7 @@ def _figure(key: str, f: dict, ctx: dict) -> dict | None:
         return _figure("repeats", f, ctx)   # the paragraph already carries today's plan
     if key == "records":
         n_le, n_bd = len(store.t("loss_events")), len(store.t("breakdowns"))
-        return _fig(key, "Records feeding KERNEL", _n(n_le + n_bd), f"{_n(n_le)} loss entries · {_n(n_bd)} breakdowns", "info", page="trust")
+        return _fig(key, "Records feeding KERNEL AI", _n(n_le + n_bd), f"{_n(n_le)} loss entries · {_n(n_bd)} breakdowns", "info", page="trust")
     if key == "voice":
         le = store.t("loss_events")
         n = int((le.source == "voice").sum())
@@ -560,7 +560,7 @@ def _risks(kinds: list[str], f: dict, pages: set) -> list[dict]:
                 c = cs[0]
                 hi = (c.get("bias_8w") or 0) > 0
                 add(kind, f"{c['name']} schedules run {'high' if hi else 'low'}", f"{c.get('truth_index', 0):.0f}%", "schedule accuracy",
-                    f"They order {abs(c.get('bias_8w') or 0):.0f}% {'more' if hi else 'less'} than they finally take. KERNEL plans on the corrected figure.",
+                    f"They order {abs(c.get('bias_8w') or 0):.0f}% {'more' if hi else 'less'} than they finally take. KERNEL AI plans on the corrected figure.",
                     "watch", "forecast", subject=c.get("code"))
         elif kind == "machines":
             for u in [u for u in f["unusual"] if u["kind"] == "machine" and u["z"] < 0][:2]:
@@ -776,7 +776,7 @@ def _my_brief(role: str, role_name: str, pages_t: tuple) -> dict:
             it["page"] = None
     signs = any(i.get("can_approve") for i in items)
     decide = {"title": "Your decisions today" if signs else "Keep the system healthy" if role == "admin" else "Your work today",
-              "sub": ("Approve and KERNEL raises the document" if signs else
+              "sub": ("Approve and KERNEL AI raises the document" if signs else
                       "Data and agents that need a look" if role == "admin" else "Prepare these; the signer approves them"),
               "items": items, "total": sum(1 for r in mine if not r["done"]) if role != "admin" else len(items),
               "approver": signs}

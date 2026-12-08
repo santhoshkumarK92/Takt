@@ -1,6 +1,6 @@
 """In-memory analytical cache.
 
-The plant data set is small (tens of thousands of rows), so KERNEL loads every table once from Neon
+The plant data set is small (tens of thousands of rows), so KERNEL AI loads every table once from Neon
 into pandas and serves analytics from memory: fast, and identical results everywhere.
 The cache refreshes after CACHE_TTL_SECONDS or immediately after any write (voice log, approvals...).
 """

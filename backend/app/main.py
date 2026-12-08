@@ -1,4 +1,4 @@
-"""KERNEL — Plant Intelligence Core for KERN LIEBERS. FastAPI entry point."""
+"""KERNEL AI — Plant Intelligence Core for KERN LIEBERS. FastAPI entry point."""
 from __future__ import annotations
 
 import logging
@@ -43,7 +43,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="KERNEL · Plant Intelligence Core", version="1.0.0", lifespan=lifespan,
+app = FastAPI(title="KERNEL AI · Plant Intelligence Core", version="1.0.0", lifespan=lifespan,
               description="OEE, losses, tool life, scrap, forecasting and AI agents for KERN LIEBERS India.")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins + ["http://127.0.0.1:5173"],
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])

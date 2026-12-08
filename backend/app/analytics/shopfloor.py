@@ -7,7 +7,7 @@
   5 own best         each press against the best it has already shown (best A × best P × best Q of its own shifts)
   6 shift story      AI: what happened in one shift, from that shift's loss entries (GPT-4.1, template otherwise)
 
-₹ uses the same value per minute as the rest of KERNEL (SPM × part price × contribution margin), so every figure
+₹ uses the same value per minute as the rest of KERNEL AI (SPM × part price × contribution margin), so every figure
 here reconciles with the Morning Brief. Money is framed as value to win back.
 """
 from __future__ import annotations

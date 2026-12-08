@@ -60,7 +60,7 @@ export const Real = ({ label = "Real data" }: { label?: string }) => (
   <span className="badge b-real" title="From KERN LIEBERS shop-floor exports"><Icon name="check" size={11} /> {label}</span>
 );
 export const AiChip = ({ mode }: { mode?: string }) => (
-  <span className="ai-chip"><span className="spark-dot" /> {mode === "gpt-4.1" ? "KERNEL AI" : "KERNEL engine"}</span>
+  <span className="ai-chip"><span className="spark-dot" /> {mode === "gpt-4.1" ? "KERNEL AI" : "KERNEL AI engine"}</span>
 );
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void }) {

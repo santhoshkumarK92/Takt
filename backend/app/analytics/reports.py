@@ -1,4 +1,4 @@
-"""Documents as agent actions: Ask KERNEL can produce a PDF or an Excel file on request.
+"""Documents as agent actions: Ask KERNEL AI can produce a PDF or an Excel file on request.
 
 Every document is built from the same analytics the pages show (no separate numbers), written to a temporary folder and
 served once through /api/reports/file/{id}. Generating one is logged as a 'report' agent action, so it appears in the
@@ -12,7 +12,7 @@ audit trail and the Impact Ledger like any other action.
   demand    XLSX  customer pipeline: forecast, schedule, expected call-off
   quality   XLSX  setup groups, drivers, setups
   handover  PDF   the AI shift handover for the latest logged shift
-  answer    PDF / XLSX  any Ask KERNEL answer (its table, or its text)"""
+  answer    PDF / XLSX  any Ask KERNEL AI answer (its table, or its text)"""
 from __future__ import annotations
 
 import datetime as dt
@@ -223,7 +223,7 @@ def _xlsx(title: str, sections: list[dict]) -> bytes:
     ws.title = "Summary"
     ws["A1"] = title
     ws["A1"].font = Font(size=16, bold=True, color="1A3258")
-    ws["A2"] = (f"KERNEL · KERN LIEBERS India · data {store.window[0]:%d %b} – {store.window[1]:%d %b %Y} · "
+    ws["A2"] = (f"KERNEL AI · KERN LIEBERS India · data {store.window[0]:%d %b} – {store.window[1]:%d %b %Y} · "
                 f"generated {dt.datetime.now():%d %b %Y %H:%M}")
     ws["A2"].font = Font(size=9, color="6B819A")
     r = 4
@@ -304,7 +304,7 @@ def _pdf(title: str, sections: list[dict]) -> bytes:
     size = landscape(A4) if wide else A4
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=size, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
-                            title=title, author="KERNEL")
+                            title=title, author="KERNEL AI")
     ink = colors.HexColor("#1A3258")
     H1 = ParagraphStyle("h1", fontName=bold, fontSize=18, leading=22, textColor=ink, spaceAfter=2)
     SUB = ParagraphStyle("sub", fontName=reg, fontSize=8.5, leading=11, textColor=colors.HexColor("#6B819A"), spaceAfter=10)
@@ -313,7 +313,7 @@ def _pdf(title: str, sections: list[dict]) -> bytes:
     C = ParagraphStyle("c", fontName=reg, fontSize=7.8, leading=9.5)
     CH = ParagraphStyle("ch", fontName=bold, fontSize=7.8, leading=9.5, textColor=colors.white)
     story = [Paragraph(t(title), H1),
-             Paragraph(t(f"KERNEL · KERN LIEBERS India · data {store.window[0]:%d %b} – {store.window[1]:%d %b %Y} · "
+             Paragraph(t(f"KERNEL AI · KERN LIEBERS India · data {store.window[0]:%d %b} – {store.window[1]:%d %b %Y} · "
                          f"generated {dt.datetime.now():%d %b %Y %H:%M}"), SUB)]
     width = size[0] - 32 * mm
     for sec in sections:
@@ -349,7 +349,7 @@ def _pdf(title: str, sections: list[dict]) -> bytes:
         canvas.saveState()
         canvas.setFont(reg, 7.5)
         canvas.setFillColor(colors.HexColor("#6B819A"))
-        canvas.drawString(16 * mm, 9 * mm, "KERNEL · Plant Intelligence Core · numbers from KERNEL analytics; wording may be AI-assisted")
+        canvas.drawString(16 * mm, 9 * mm, "KERNEL AI · Plant Intelligence Core · numbers from KERNEL AI analytics; wording may be AI-assisted")
         canvas.drawRightString(size[0] - 16 * mm, 9 * mm, f"Page {d_.page}")
         canvas.restoreState()
     doc.build(story, onFirstPage=foot, onLaterPages=foot)
@@ -362,7 +362,7 @@ def _save(data: bytes, title: str, fmt: str, kind: str) -> dict:
     fid = uuid.uuid4().hex[:16]
     stamp = f"{store.window[1]:%Y-%m-%d}"
     clean = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 _.-]", " ", title.split("·")[0])).strip()
-    fname = f"KERNEL {clean} {stamp}.{fmt}"
+    fname = f"KERNEL AI {clean} {stamp}.{fmt}"
     path = os.path.join(DIR, f"{fid}.{fmt}")
     with open(path, "wb") as fh:
         fh.write(data)
@@ -390,7 +390,7 @@ def build(kind: str, fmt: str) -> dict:
 
 
 def build_answer(answer: dict, question: str, fmt: str) -> dict:
-    """Export one Ask KERNEL answer: its text, KPIs and table."""
+    """Export one Ask KERNEL AI answer: its text, KPIs and table."""
     secs: list[dict] = []
     paras = []
     for b in answer.get("blocks") or []:
@@ -408,7 +408,7 @@ def build_answer(answer: dict, question: str, fmt: str) -> dict:
     if rows:
         cols = [(k, k.replace("_", " ")) for k in rows[0].keys()]
         secs.append({"h": "Data", "rows": rows, "cols": cols})
-    title = "Ask KERNEL answer"
+    title = "Ask KERNEL AI answer"
     data = _pdf(title, secs) if fmt == "pdf" else _xlsx(title, secs)
     return _save(data, title, fmt, "answer")
 

@@ -21,7 +21,7 @@ export function PressSchedule() {
     <Card title="This week · press schedule, shift by shift" icon="calendar" corners
       sub="Which part runs on which press, in which shift · finite capacity at each press's own OEE"
       right={<div className="row" style={{ gap: 8 }}>
-        <Seg value={mode} onChange={(v) => setMode(v)} options={[{ v: "kernel", l: "KERNEL sequence" }, { v: "naive", l: "Every part, every day" }]} />
+        <Seg value={mode} onChange={(v) => setMode(v)} options={[{ v: "kernel", l: "KERNEL AI sequence" }, { v: "naive", l: "Every part, every day" }]} />
       </div>}>
       <div data-story="schedule">
         {!s && <div className="skeleton" style={{ height: 420 }} />}

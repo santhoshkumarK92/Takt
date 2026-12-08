@@ -10,12 +10,6 @@ type Role = { code: string; name: string; persona: string; accent: string; email
 const ROLE_ICON: Record<string, string> = {
   admin: "settings", plant_head: "factory", supervisor: "clock", maintenance: "wrench", quality: "shield", planning: "calendar", stores: "box",
 };
-const STATS = [
-  { v: "18", l: "machines tracked" },
-  { v: "222", l: "breakdowns learned" },
-  { v: "5", l: "AI agents" },
-  { v: "22", l: "languages" },
-];
 const LOGO_SOURCES = ["/kern-liebers-logo.svg", "/kern-liebers-logo.png"];
 
 /** Official logo if dropped into frontend/public, otherwise a brand-coloured wordmark. */
@@ -51,7 +45,7 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
   const pwRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => { setWide(window.matchMedia?.("(min-width: 900px)").matches ?? true); }, []);
-  useEffect(() => { if (rolesApi.error) setErr(`Can't reach the KERNEL server (${rolesApi.error}). Start the API on port 8000.`); }, [rolesApi.error]);
+  useEffect(() => { if (rolesApi.error) setErr(`Can't reach the KERNEL AI server (${rolesApi.error}). Start the API on port 8000.`); }, [rolesApi.error]);
 
   const ordered = [...roles.filter((r) => r.code !== "admin"), ...roles.filter((r) => r.code === "admin")];
   const role = roles.find((r) => r.code === selected) ?? null;
@@ -106,8 +100,8 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
         </div>
 
         <div className="lg-copy">
-          <div className="lg-word"><Logo size={44} /> <span>PRÄZISION<br />INTELLIGENZ</span></div>
-          <h1>Every loss, <em>explained</em>.<br />Every fix, <em>in motion</em>.</h1>
+          <div className="lg-word"><Logo size={56} /> <span>PRÄZISION<br />INTELLIGENZ</span></div>
+          <h1><em>Precision</em> in every movement.<br /><em>Intelligence</em> in every decision.</h1>
           <p>OEE, losses, tool life, demand and coil — read together, priced in rupees, and turned into actions your teams approve.</p>
         </div>
 
@@ -115,10 +109,6 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
           {wide && <Suspense fallback={null}><Login3D burst={warp} /></Suspense>}
         </div>
 
-        <ul className="lg-stats">
-          {STATS.map((s) => <li key={s.l}><b>{s.v}</b><span>{s.l}</span></li>)}
-        </ul>
-        <div className="lg-foot">PRÄZISION INTELLIGENZ v1.0 · built by UBTI for KERN LIEBERS India</div>
       </aside>
 
       {/* ------------------------------------------------ sign-in */}
@@ -149,8 +139,8 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
             const shown = roles.find((r) => r.code === hover) ?? role;
             return (
               <div className="lg-persona" style={shown ? { ["--rc" as any]: shown.accent } : undefined} aria-live="polite">
-                {shown ? <><b>{shown.name}</b> sees {shown.persona.charAt(0).toLowerCase() + shown.persona.slice(1)}</>
-                  : "Each role opens KERNEL on its own pages and decisions."}
+                <span>{shown ? <><b>{shown.name}</b> sees {shown.persona.charAt(0).toLowerCase() + shown.persona.slice(1)}</>
+                  : "Each role opens KERNEL AI on its own pages and decisions."}</span>
               </div>
             );
           })()}

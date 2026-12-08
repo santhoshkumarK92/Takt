@@ -42,13 +42,13 @@ export default function Trust(props: PageProps) {
   const csv = () => {
     const rows = [["When", "Who", "Email", "What"], ...audit.map((a: any) => [a.ts, a.who, a.email, a.sentence])];
     const blob = new Blob([rows.map((r) => r.map((c: string) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "KERNEL audit trail.csv"; a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "KERNEL AI audit trail.csv"; a.click();
   };
   const lights = { green: 0, amber: 0, red: 0 } as Record<string, number>;
   d.health.forEach((h: any) => (lights[h.status] += 1));
   return (
     <>
-      <ChapterIntro kicker="Chapter 5 · Prove — why you can trust what KERNEL says and does" />
+      <ChapterIntro kicker="Chapter 5 · Prove — why you can trust what KERNEL AI says and does" />
 
       <Card title={<Step n={1} tags={["rules"]}>Who may do what</Step>}
         sub="Agents draft; people approve. Only the actions below set to “runs on its own” skip a person, and only within their ₹ limit."
@@ -125,7 +125,7 @@ export default function Trust(props: PageProps) {
         <div className="tr-ai">
           <div><div className="ls-k">What it does</div><ul>{d.ai.does.map((x: string) => <li key={x}><Icon name="check" size={12} /> {x}</li>)}</ul></div>
           <div><div className="ls-k">What it never does</div><ul className="never">{d.ai.never.map((x: string) => <li key={x}><Icon name="shield" size={12} /> {x}</li>)}</ul></div>
-          <div><div className="ls-k">Without it</div><p>{d.ai.fallback}</p><p className="muted" style={{ fontSize: 12 }}>Model: Azure OpenAI GPT-4.1 · {d.llm ? "connected" : "not connected — KERNEL engine is writing the sentences"}.</p></div>
+          <div><div className="ls-k">Without it</div><p>{d.ai.fallback}</p><p className="muted" style={{ fontSize: 12 }}>Model: Azure OpenAI GPT-4.1 · {d.llm ? "connected" : "not connected — KERNEL AI engine is writing the sentences"}.</p></div>
         </div>
       </Card>
 

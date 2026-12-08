@@ -55,10 +55,10 @@ export function Icon({ name, size = 18, className, stroke = 1.8 }: P) {
   );
 }
 
-/** KERNEL mark: a precision spring under a press line. */
+/** KERNEL AI mark: a precision spring under a press line. */
 export function Logo({ size = 34 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-label="KERNEL">
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-label="KERNEL AI">
       <defs>
         <linearGradient id="klg" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#E6F1FA" />

@@ -51,10 +51,10 @@ export default function Impact({ go, user }: PageProps) {
         {acts.length === 0 ? (
           <div className="im-empty">
             <Icon name="agents" size={20} />
-            <div><b>Nothing committed yet.</b><p>Every approved action lands here with the ₹ it expects and the metric it will be judged on. Start from a fix on Loss Analysis, a likely failure on Breakdowns, or ask KERNEL.</p></div>
+            <div><b>Nothing committed yet.</b><p>Every approved action lands here with the ₹ it expects and the metric it will be judged on. Start from a fix on Loss Analysis, a likely failure on Breakdowns, or ask KERNEL AI.</p></div>
             <div className="row wrap" style={{ gap: 8 }}>
               <button className="btn btn-sm" onClick={() => go("losses")}>Loss Analysis <Icon name="arrow" size={11} /></button>
-              <button className="btn btn-sm" onClick={() => go("ask")}>Ask KERNEL <Icon name="arrow" size={11} /></button>
+              <button className="btn btn-sm" onClick={() => go("ask")}>Ask KERNEL AI <Icon name="arrow" size={11} /></button>
             </div>
           </div>
         ) : (
@@ -81,7 +81,7 @@ export default function Impact({ go, user }: PageProps) {
         )}
         {documents.length > 0 && (
           <div className="ls-details" style={{ margin: "12px 0 0" }}>
-            <button className="btn btn-sm" onClick={() => setDocs(!docs)}><Icon name="layers" size={12} /> {docs ? "Hide" : "Show"} {documents.length} document{documents.length > 1 ? "s" : ""} KERNEL wrote</button>
+            <button className="btn btn-sm" onClick={() => setDocs(!docs)}><Icon name="layers" size={12} /> {docs ? "Hide" : "Show"} {documents.length} document{documents.length > 1 ? "s" : ""} KERNEL AI wrote</button>
             <span className="muted" style={{ fontSize: 12 }}>Reports and exports are logged as actions too; they carry no ₹ of their own.</span>
           </div>
         )}
@@ -91,7 +91,7 @@ export default function Impact({ go, user }: PageProps) {
       </Card>
 
       <Card title={<Step n={3} tags={["analytics"]}>What is proven</Step>}
-        sub="30 days after an action, KERNEL compares its own metric with the level before it. Only a measured change counts."
+        sub="30 days after an action, KERNEL AI compares its own metric with the level before it. Only a measured change counts."
         right={<label className="im-toggle"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Show demo examples</label>}>
         <div className="im-proven">
           <div className="im-pv"><small>Proven from live actions</small><b className="mono">{inr(s.proven_live_inr)}</b>

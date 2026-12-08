@@ -106,11 +106,11 @@ def impact(role: str = "plant_head") -> dict:
         "scope": "all departments" if see_all else f"{ROLE.get(role, role)} actions",
         "headline": (f"Up to {_fmt(h['to_own_best_inr'])} a month is within reach on this floor — every press running at its own best. "
                      + (f"{_fmt(committed)} a month of it is already committed through {sum(1 for r in rows if r['expected_inr'])} actions."
-                        if committed else "No action has been committed yet: start from Loss Analysis, Breakdowns or Ask KERNEL.")),
+                        if committed else "No action has been committed yet: start from Loss Analysis, Breakdowns or Ask KERNEL AI.")),
         "method": {"opportunity": "From Shop Floor. The three steps are nested — reaching target is part of reaching own best, which is "
                                   "part of full potential — so they are never added together.",
                    "committed": "The ₹ each approved or automatic action expects, as drafted (per month where the action is recurring).",
-                   "proven": "30 days after an action, KERNEL compares its own metric with the baseline before it. Verified ₹ = the change "
+                   "proven": "30 days after an action, KERNEL AI compares its own metric with the baseline before it. Verified ₹ = the change "
                              "× the value of one unit (minute, piece). Below 10 % change = 'No change'."},
     }
 
@@ -343,7 +343,7 @@ def trust() -> dict:
         appr = ["Plant Head"] + [ROLE.get(r_, r_) for r_ in v.get("approvers", []) if r_ != "plant_head"]
         lvl = v["level"]
         what = (f"runs on its own up to {_fmt(v['limit_inr'])}; above that a person approves" if lvl == "auto" and v.get("limit_inr")
-                else "runs on its own" if lvl == "auto" else "is only suggested — nobody can post it from KERNEL" if lvl == "suggest"
+                else "runs on its own" if lvl == "auto" else "is only suggested — nobody can post it from KERNEL AI" if lvl == "suggest"
                 else "needs a person to approve it")
         lab = v.get("label", k)
         lab = lab if lab.split()[0] in ("Sunday",) else lab[:1].lower() + lab[1:]
@@ -352,17 +352,17 @@ def trust() -> dict:
                       "approvers": appr, "sentence": f"{art} {lab} ({v.get('sap')}) {what}. Who can approve: {', '.join(appr)}."})
     return {"tables": tables, "cards": cards(), "rules": rules, "levels": act.LEVELS, "health": _health(), "llm": settings.llm_enabled,
             "window": f"{store.window[0]:%d %b} – {store.window[1]:%d %b %Y}",
-            "ai": {"does": ["Writes sentences (headlines, shift stories, buyer and supplier notes) from numbers KERNEL calculated",
-                            "Understands questions typed in Ask KERNEL and what-ifs typed on Capacity",
+            "ai": {"does": ["Writes sentences (headlines, shift stories, buyer and supplier notes) from numbers KERNEL AI calculated",
+                            "Understands questions typed in Ask KERNEL AI and what-ifs typed on Capacity",
                             "Rewrites technicians' breakdown notes into clear English for the Fix Library"],
                    "never": ["Never invents a number — it is told to use only the figures given, and every figure on screen comes from SQL or Python",
                              "Never posts to SAP or approves anything — agents draft, people approve",
                              "Never sees passwords or personal data beyond names already in the plant records"],
-                   "fallback": "Without the AI key every page still works: the same facts, written by KERNEL's own sentence templates."}}
+                   "fallback": "Without the AI key every page still works: the same facts, written by KERNEL AI's own sentence templates."}}
 
 
 AUDIT_WORDS = {
-    "login": "signed in", "ask": "asked KERNEL", "ask:draft-action": "had KERNEL draft an action", "ask:export": "exported an answer", "ask:document": "had KERNEL write a document",
+    "login": "signed in", "ask": "asked KERNEL AI", "ask:draft-action": "had KERNEL AI draft an action", "ask:export": "exported an answer", "ask:document": "had KERNEL AI write a document",
     "agent:execute": "approved and posted", "policy": "changed what an agent may do", "agents:reset": "reset the demo actions",
     "copilot": "asked the maintenance copilot", "settings": "changed a setting", "user": "changed a user", "refresh": "reloaded the data",
 }

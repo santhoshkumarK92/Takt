@@ -102,7 +102,7 @@ export function MachineDetail({ no, go }: { no: string; go: PageProps["go"] }) {
       </div>
       <Note>
         {m.oee_mode === "batch"
-          ? "Heat-treatment furnaces run in batches with no strokes per minute, so OEE isn't calculated. KERNEL tracks their losses and breakdowns instead."
+          ? "Heat-treatment furnaces run in batches with no strokes per minute, so OEE isn't calculated. KERNEL AI tracks their losses and breakdowns instead."
           : "This machine isn't in the shop-floor production log or the SPM map, so OEE can't be calculated yet."}
       </Note>
       <Card title="Top losses on this machine">

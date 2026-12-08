@@ -2148,3 +2148,14 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius
 /* brand wordmark: PRÄZISION INTELLIGENZ (two lines) */
 .brand-word { font-size: 13.5px; letter-spacing: .16em; line-height: 1.22; }
 .lg-word { font-size: 17px; letter-spacing: .2em; line-height: 1.2; }
+
+/* login: bigger brand name, smaller headline, equal-height role description */
+.lg-word { font-size: 28px; letter-spacing: .18em; gap: 14px; }
+.lg-copy h1 { font-size: clamp(24px, 2.4vw, 34px); line-height: 1.15; margin: 18px 0 12px; }
+.lg-persona { min-height: 58px; display: flex; align-items: center; }
+@media (max-width: 900px) { .lg-word { font-size: 22px; } .lg-copy h1 { font-size: 22px; } }
+
+/* masthead: KERN LIEBERS Times (longer than the old one-word name) */
+.kt-title { flex-wrap: wrap; row-gap: 4px; }
+.kt-title-w, .kt-title-w2 { font-size: clamp(30px, 4.6vw, 56px); }
+.kt-title-w { letter-spacing: .04em; }

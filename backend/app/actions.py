@@ -2,7 +2,7 @@
 
 Every executed action produces a document shaped like the SAP transaction it would post in production
 (IW31 maintenance order, ME51N purchase requisition, production re-sequence, first-off checklist, roster request).
-In this POC the documents are written to KERNEL's own tables (kernel.agent_actions); the SAP posting is simulated
+In this POC the documents are written to KERNEL AI's own tables (kernel.agent_actions); the SAP posting is simulated
 and clearly labelled as such.
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ ACTION_TYPES: dict[str, dict] = {
                   "owner": "quality", "prefix": "FO"},
     "pr": {"label": "Coil purchase requisition", "approvers": ["stores", "planning"], "sap": "ME51N · purchase requisition",
            "owner": "stores", "prefix": "PR"},
-    "watch": {"label": "Watch & alert", "approvers": ["maintenance", "supervisor", "quality", "planning", "stores"], "sap": "KERNEL alert rule",
+    "watch": {"label": "Watch & alert", "approvers": ["maintenance", "supervisor", "quality", "planning", "stores"], "sap": "KERNEL AI alert rule",
               "owner": "maintenance", "prefix": "WT"},
     "transfer": {"label": "Best-practice transfer", "approvers": ["supervisor", "maintenance"], "sap": "Improvement task (Kaizen)",
                  "owner": "supervisor", "prefix": "KZ"},
@@ -61,7 +61,7 @@ def _db_ok() -> bool:
 
 
 def ensure_tables() -> None:
-    """Create KERNEL's own action tables if missing (additive; nothing existing is touched)."""
+    """Create KERNEL AI's own action tables if missing (additive; nothing existing is touched)."""
     global _ready
     if _ready or not _db_ok():
         return
@@ -199,7 +199,7 @@ def _payload(item: dict, plan_date: str) -> dict:
         return {"type": "Best-practice transfer", "to_machine": m, "from_machine": item.get("peer"), "loss": item.get("loss"),
                 "steps": [f"30-minute visit: {item.get('to_short', 'this crew')} crew watches {item.get('peer_short', 'the best peer')} run the same step",
                           "Write down what they do differently (sequence, tools ready, who does what)",
-                          f"Trial it on {item.get('to_short', 'this press')} for two weeks; KERNEL compares the loss rate before and after"],
+                          f"Trial it on {item.get('to_short', 'this press')} for two weeks; KERNEL AI compares the loss rate before and after"],
                 "due": (d + dt.timedelta(days=14)).isoformat(), "reason": item.get("reason")}
     if t == "spares":
         return {"sap_tcode": "MB21", "movement_type": "201", "plant": "IN01 (Tumkur)", "items": item.get("items", []),
@@ -249,7 +249,7 @@ def execute(item: dict, plan_date: str, user: dict | None, mode: str = "approved
 
 
 def reset_demo(plan_date: str) -> int:
-    """Clear agent actions (KERNEL's own table) and the council decisions for one plan date, so the demo can be re-run."""
+    """Clear agent actions (KERNEL AI's own table) and the council decisions for one plan date, so the demo can be re-run."""
     ensure_tables()
     n = len(_mem_actions)
     _mem_actions.clear()

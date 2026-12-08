@@ -89,7 +89,7 @@ def schedule(mode: str = "kernel") -> dict:
                           "customer_name": str(cust.name.get(c, c)), "material": mat, "qty": qty, "spm": float(r.spm)})
         if not tasks:
             continue
-        # KERNEL: one weekly campaign per part, parts sharing a coil back-to-back, biggest first within a coil.
+        # KERNEL AI: one weekly campaign per part, parts sharing a coil back-to-back, biggest first within a coil.
         # Naive (for comparison): a daily batch of every part, every day, in part-number order.
         kern = sorted(tasks, key=lambda t: (t["material"], -t["qty"]))
         naive_co = DAYS * len(tasks) - 1
@@ -216,6 +216,6 @@ def mrp(corrected: bool = True) -> dict:
                      "parts_without_bom": len(no_bom)},
             "method": "Gross kg = customer schedule qty" + (" ÷ (1 + the customer's learned over-call bias, Truth Index)" if corrected else "") +
                       " × gross kg per piece (BOM). Projected stock = on hand + open POs due that month − gross kg. "
-                      "If it drops below safety stock, KERNEL plans an order rounded up to whole coils, released one lead time "
+                      "If it drops below safety stock, KERNEL AI plans an order rounded up to whole coils, released one lead time "
                       "before the month it is needed.",
             "is_sample": True}

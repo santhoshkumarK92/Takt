@@ -1,4 +1,4 @@
-/* Hand-built SVG charts — no chart library, tuned to the KERNEL look. */
+/* Hand-built SVG charts — no chart library, tuned to the KERNEL AI look. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { compact } from "../lib/format";

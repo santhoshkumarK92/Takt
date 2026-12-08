@@ -161,7 +161,7 @@ export default function Voice(_: PageProps) {
       </Card>
 
       <div className="col" style={{ gap: 18 }}>
-        <Card title="KERNEL understood" icon="spark" right={res?.ok ? <AiChip mode={res.mode} /> : null}>
+        <Card title="KERNEL AI understood" icon="spark" right={res?.ok ? <AiChip mode={res.mode} /> : null}>
           {!res && <div className="empty">The parsed loss appears here — machine, Kern loss code and minutes.</div>}
           {res && !res.ok && <div className="error-box">{res.message}</div>}
           {res?.ok && (
@@ -210,7 +210,7 @@ export default function Voice(_: PageProps) {
         </Card>
       </div>
     </div>
-    <Card title="Missing-loss nudges" sub="Where the record is incomplete — KERNEL asks the setter to fill the gap by voice" icon="alert">
+    <Card title="Missing-loss nudges" sub="Where the record is incomplete — KERNEL AI asks the setter to fill the gap by voice" icon="alert">
       {!nudges.data && <div className="skeleton" style={{ height: 120 }} />}
       {nudges.data?.length === 0 && <div className="empty"><Icon name="check" /> Every shift is coded.</div>}
       <div className="grid g-3" style={{ gap: 10 }}>

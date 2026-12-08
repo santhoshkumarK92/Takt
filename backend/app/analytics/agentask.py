@@ -1,4 +1,4 @@
-"""Ask KERNEL → act. Turns an instruction typed in Ask ("raise a work order for MFA-1", "order the riskiest coil",
+"""Ask KERNEL AI → act. Turns an instruction typed in Ask ("raise a work order for MFA-1", "order the riskiest coil",
 "give me the loss analysis in Excel") into a DRAFT agent action: the SAP-shaped document, the evidence behind it, its ₹
 value and who may approve it. Documents (PDF / Excel) are actions too: they are built at once and logged.
 
@@ -179,7 +179,7 @@ def _names() -> dict:
 
 
 def capabilities(user: dict) -> list[dict]:
-    """What this role can ask KERNEL to do — kept for older clients; the library supersedes it."""
+    """What this role can ask KERNEL AI to do — kept for older clients; the library supersedes it."""
     return [{k: a[k] for k in ("action_type", "label", "q", "sap", "can")} for a in library(user)["act"]]
 
 
@@ -265,7 +265,7 @@ def propose(question: str, user: dict) -> dict | None:
             else:
                 shift, value = "next changeover", 0
             item = {"action_type": "regrind", "machine_no": m, "short": short, "shift": shift,
-                    "action": f"Planned punch regrind ({REGRIND_MIN} min)", "reason": evidence[0] if evidence else "Requested from Ask KERNEL",
+                    "action": f"Planned punch regrind ({REGRIND_MIN} min)", "reason": evidence[0] if evidence else "Requested from Ask KERNEL AI",
                     "value_inr": max(0, value), "priority": 1 if x and x["status"] == "critical" else 2}
         else:
             try:
@@ -285,7 +285,7 @@ def propose(question: str, user: dict) -> dict | None:
             action = "Root-cause check: punch-die alignment, guide clearance, strip" if align else "Preventive check: press & tool"
             value = round(float(t01.loss_value.sum()) / days * 26 * 0.4 * vpm - 120 * vpm * 0.35) if len(t01) else 0
             item = {"action_type": "pm", "machine_no": m, "short": short, "shift": "S3", "action": action,
-                    "reason": "; ".join(evidence) or "Requested from Ask KERNEL", "value_inr": max(0, value), "priority": 1 if align else 2}
+                    "reason": "; ".join(evidence) or "Requested from Ask KERNEL AI", "value_inr": max(0, value), "priority": 1 if align else 2}
 
     elif t == "pr":
         from .foresee import coil_risk
